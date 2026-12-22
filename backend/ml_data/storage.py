@@ -77,16 +77,24 @@ def save_db(bundle, path, reset=False):
         previous = path.stat()
         if not reset:
             raise FileExistsError(f"{path} already exists; explicit --reset required")
-        with sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True) as check:
+        check = sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True)
+        try:
             tables = {row[0] for row in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if tables != {"ml_fixture", "ml_assets", "ml_services", "ml_history", "ml_meters", "ml_events"} or check.execute("SELECT value FROM ml_fixture WHERE name='version'").fetchone() != (json.dumps(VERSION),):
+            expected_tables = {"ml_fixture", "ml_assets", "ml_services", "ml_history", "ml_meters", "ml_events"}
+            if tables != expected_tables:
                 raise ValueError("Refusing to reset non-ML or unrelated database")
+            version_row = check.execute("SELECT value FROM ml_fixture WHERE name='version'").fetchone()
+        finally:
+            check.close()
+        if version_row != (json.dumps(VERSION),):
+            raise ValueError("Refusing to reset non-ML or unrelated database")
     path.parent.mkdir(parents=True, exist_ok=True)
     # Transactional write; isolate demo database from operational tables.
     with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".sqlite", delete=False) as temp:
         temp_path = Path(temp.name)
     try:
-        with sqlite3.connect(temp_path) as db:
+        db = sqlite3.connect(temp_path)
+        try:
             db.executescript("""
                 CREATE TABLE ml_fixture (name TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE ml_assets (asset_id TEXT PRIMARY KEY, feeder_id TEXT NOT NULL, kind TEXT NOT NULL, rated_kva REAL NOT NULL, connected_consumers INTEGER NOT NULL, data TEXT NOT NULL);
@@ -104,6 +112,9 @@ def save_db(bundle, path, reset=False):
             db.executemany("INSERT INTO ml_history VALUES (?,?,?,?,?)",bundle["history"])
             db.executemany("INSERT INTO ml_meters VALUES (?,?,?)",bundle["meters"])
             db.executemany("INSERT INTO ml_events VALUES (?,?,?,?)",[(a["event_id"],a["kind"],a["asset_id"],encode(a)) for a in bundle["events"]])
+            db.commit()
+        finally:
+            db.close()
         # Do not overwrite a concurrently created destination on initial import.
         if reset and previous is not None:
             current=path.stat()
@@ -118,12 +129,15 @@ def save_db(bundle, path, reset=False):
 
 
 def read_db(path):
-    with sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro", uri=True) as db:
+    db = sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro", uri=True)
+    try:
         bundle = {name: json.loads(value) for name,value in db.execute("SELECT name,value FROM ml_fixture")}
         for table in ("assets","services","events"):
             bundle[table]=[json.loads(row[0]) for row in db.execute(f"SELECT data FROM ml_{table} ORDER BY rowid")]
         for table in ("history","meters"):
             bundle[table]=list(db.execute(f"SELECT * FROM ml_{table} ORDER BY rowid"))
+    finally:
+        db.close()
     validate(bundle)
     return bundle
 

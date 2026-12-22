@@ -19,3 +19,9 @@ Actual base for feature/ml-data-integration: `62f89c48a40bfe9a1be08754deac526ad1
 - Backend/frontend: no remote-ready branches were observed at initial inspection; final merge and full-system test deferred until PRs/authorised workflow.
 - No deployment or main merge performed.
 - Remote publication of ML branch blocked: Git shell lacks authenticated credentials; connector tree and branch writes returned HTTP 403. The branch is locally committed and available as a portable Git bundle.
+
+## Remaining-workstream integration — local 2026-12-22
+
+- `feature/frontend-ml-rag` contains the available frontend, ML/data, and AI/RAG work and has a dedicated handoff in `docs/agent-notes/frontend-ml-rag.md`.
+- Combined verification in that worktree: 77 backend/ML tests, 17 frontend tests, frontend lint and Vite build passed.
+- `feature/backend-operations` is being completed separately; it must provide the authenticated host and mount the AI/ML routes before production claims.

@@ -32,3 +32,8 @@ They do not accept model-generated SQL. Set `GRID_SENSE_MAX_UPLOAD_MB` to alter
 the upload limit. If `GRID_SENSE_LLM_PROVIDER=gemini`, the optional provider
 adapter reads `.env` and uses grounded citations; errors fall back to the local
 answer path.
+
+For the published synthetic ML branch, set `GRID_SENSE_DATA_SERVICE=ml`. Set
+`GRID_SENSE_RAG_DB` to a controlled writable SQLite path when RAG persistence is
+required. These settings do not replace server-side authentication: the
+operations host must derive identity and authorize AI/ML routes from its session.

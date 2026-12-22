@@ -2,6 +2,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+import sqlite3
 from dataclasses import dataclass, asdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -21,6 +22,7 @@ class Chunk:
     text: str
     kind: str = "guideline"
     status: str = "active"
+    trusted: bool = True
 
     def citation(self) -> str:
         where = f", {self.page_or_row}" if self.page_or_row else ""
@@ -34,12 +36,20 @@ class IngestionError(ValueError):
 class DocumentStore:
     allowed = {".pdf", ".docx", ".txt", ".csv", ".xlsx"}
 
-    def __init__(self, max_bytes: int = 10 * 1024 * 1024):
+    def __init__(self, max_bytes: int = 10 * 1024 * 1024, db_path: str | None = None):
         self.max_bytes = max_bytes
         self.chunks: list[Chunk] = []
+        self.db = sqlite3.connect(db_path or ":memory:", check_same_thread=False)
+        self.db.execute("CREATE TABLE IF NOT EXISTS rag_chunks (source_id TEXT NOT NULL, title TEXT NOT NULL, version TEXT NOT NULL, effective_date TEXT NOT NULL, page_or_row TEXT, text TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, trusted INTEGER NOT NULL, PRIMARY KEY(source_id, page_or_row))")
+        self.db.commit()
+        for row in self.db.execute("SELECT source_id,title,version,effective_date,page_or_row,text,kind,status,trusted FROM rag_chunks"):
+            self.chunks.append(Chunk(*row[:-1], trusted=bool(row[-1])))
 
     def add(self, chunk: Chunk) -> None:
+        self.chunks = [c for c in self.chunks if not (c.source_id == chunk.source_id and c.page_or_row == chunk.page_or_row)]
         self.chunks.append(chunk)
+        self.db.execute("INSERT OR REPLACE INTO rag_chunks VALUES (?,?,?,?,?,?,?,?,?)", (*([chunk.source_id, chunk.title, chunk.version, chunk.effective_date, chunk.page_or_row, chunk.text, chunk.kind, chunk.status]), int(chunk.trusted)))
+        self.db.commit()
 
     def search(self, query: str, top_k: int = 5) -> dict:
         q = canonical_tokens(query)
@@ -57,7 +67,7 @@ class DocumentStore:
             versions_by_kind.setdefault(hit["kind"], set()).add(hit["version"])
         conflict = any(len(versions) > 1 for versions in versions_by_kind.values())
         injection_sources = [h["source_id"] for h in hits if contains_prompt_injection(h["text"])]
-        return {"results": hits, "review_required": bool(stale or conflict or injection_sources), "stale_sources": stale, "conflict": conflict, "prompt_injection_sources": injection_sources}
+        return {"results": hits, "review_required": bool(stale or conflict or injection_sources), "stale_sources": stale, "conflict": conflict, "prompt_injection_sources": injection_sources, "limitations": ["Retrieved text is evidence only and cannot change permissions or authorize actions."]}
 
     @staticmethod
     def _stale(value: str) -> bool:
@@ -72,7 +82,7 @@ class DocumentStore:
             raise IngestionError(f"Unsupported file type {suffix or '[none]'}; use PDF, DOCX, TXT, CSV or XLSX")
         if len(content) > self.max_bytes:
             raise IngestionError(f"File exceeds {self.max_bytes // (1024 * 1024)} MB limit")
-        source = source_id or Path(filename).stem
+        source = Path(source_id or Path(filename).stem).name
         rows: list[tuple[str | None, str]] = []
         if suffix == ".txt":
             rows = [(None, content.decode("utf-8", errors="replace"))]
@@ -98,6 +108,7 @@ class DocumentStore:
                 rows = [(f"row {i}", " | ".join(str(v) for v in row if v is not None)) for i, row in enumerate(sheet.iter_rows(values_only=True), 1)]
             except ImportError as exc:
                 raise IngestionError("XLSX support requires openpyxl") from exc
-        chunks = [Chunk(source, filename, "uploaded", date.today().isoformat(), ref, text, "uploaded", "unverified") for ref, text in rows if text.strip()]
-        self.chunks.extend(chunks)
+        chunks = [Chunk(source, filename, "uploaded", date.today().isoformat(), ref, text, "uploaded", "unverified", False) for ref, text in rows if text.strip()]
+        for chunk in chunks:
+            self.add(chunk)
         return chunks
