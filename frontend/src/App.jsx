@@ -16,6 +16,7 @@ import {
   Menu,
   ShieldCheck,
   Wrench,
+  Workflow,
   X,
   Zap,
 } from 'lucide-react'
@@ -27,8 +28,10 @@ import Network from './Network.jsx'
 import Complaints from './Complaints.jsx'
 import { Approvals, Audit, Field } from './Operations.jsx'
 import Assistant from './Assistant.jsx'
+import CaseCenter from './CaseCenter.jsx'
 const icons = {
   overview: LayoutDashboard,
+  case: Workflow,
   network: Activity,
   complaints: Headphones,
   field: Wrench,
@@ -235,6 +238,7 @@ export default function App() {
   const route = canAccess(role, page) ? page : 'overview'
   const routes = {
     overview: <Overview {...common} onNavigate={go} />,
+    case: <CaseCenter {...common} onNavigate={go} />,
     network: <Network {...common} />,
     complaints: <Complaints {...common} />,
     field: <Field {...common} />,

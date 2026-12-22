@@ -28,6 +28,13 @@ with sync_playwright() as p:
             page.get_by_role('button',name='Calculate scenario').click()
             expect(page.get_by_text('HIGH scenario risk',exact=True)).to_be_visible()
         if role == 'manager':
+            page.get_by_role('navigation').get_by_role('button',name='F-12 case center',exact=True).click()
+            expect(page.get_by_role('heading',name='F-12 case center',exact=True)).to_be_visible()
+            expect(page.get_by_text('Mapped report groups',exact=True)).to_be_visible()
+            expect(page.get_by_text('Village A',exact=True).first).to_be_visible()
+            expect(page.get_by_text('Village B',exact=True).first).to_be_visible()
+            expect(page.get_by_text('C-127',exact=False).first).to_be_visible()
+            expect(page.get_by_text('Staff review gates and policy',exact=True)).to_be_visible()
             page.get_by_role('navigation').get_by_role('button',name='Field operations',exact=True).click()
             expect(page.get_by_text('Inspection and crew review plan',exact=True)).to_be_visible()
             expect(page.get_by_text('CREW-',exact=False).first).to_be_visible()
