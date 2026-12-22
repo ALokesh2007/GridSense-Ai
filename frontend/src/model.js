@@ -7,8 +7,8 @@ export const ROLES = Object.freeze({
   consumer: 'Consumer',
 })
 export const PAGES = Object.freeze({
-  admin: ['overview', 'network', 'complaints', 'field', 'approvals', 'assistant', 'audit'],
-  manager: ['overview', 'network', 'complaints', 'field', 'approvals', 'assistant'],
+  admin: ['overview', 'case', 'network', 'complaints', 'field', 'approvals', 'assistant', 'audit'],
+  manager: ['overview', 'case', 'network', 'complaints', 'field', 'approvals', 'assistant'],
   engineer: ['overview', 'network', 'assistant'],
   technician: ['overview', 'field'],
   support: ['overview', 'complaints', 'assistant'],
@@ -16,6 +16,7 @@ export const PAGES = Object.freeze({
 })
 export const PAGE_NAMES = {
   overview: 'Overview',
+  case: 'F-12 case center',
   network: 'Network & forecast',
   complaints: 'Complaints',
   field: 'Field operations',
