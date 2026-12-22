@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import {
   Activity,
+  Users,
+  CalendarClock,
+  ChartNoAxesCombined,
+  ListChecks,
+  House,
   AlertCircle,
   Bot,
   ChevronDown,
@@ -25,6 +30,13 @@ import Network from './Network.jsx'
 import Complaints from './Complaints.jsx'
 import { Approvals, Audit, Field } from './Operations.jsx'
 import Assistant from './Assistant.jsx'
+import {
+  Directory,
+  Maintenance,
+  Workplan,
+  Service,
+  Reports,
+} from './Management.jsx'
 const icons = {
   overview: LayoutDashboard,
   network: Activity,
@@ -33,12 +45,20 @@ const icons = {
   approvals: FileCheck,
   assistant: Bot,
   audit: ShieldCheck,
+  directory: Users,
+  maintenance: CalendarClock,
+  reports: ChartNoAxesCombined,
+  workplan: ListChecks,
+  service: House,
 }
 function Login({ onSession, onBack }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [register, setRegister] = useState(false)
+  const [serviceNumber, setServiceNumber] = useState('')
+  const [registrationNotice, setRegistrationNotice] = useState('')
   async function login(e) {
     e.preventDefault()
     setBusy(true)
@@ -77,12 +97,12 @@ function Login({ onSession, onBack }) {
         </div>
         <h1>Sign in to your utility</h1>
         <p>
-          Use an existing authorised account. Role access comes from the server, not the selected
-          demo role.
+          Use an existing authorised account. Role access comes from the server,
+          not the selected demo role.
         </p>
         <Notice tone="info">
-          Authentication contract is pending on the operations branch. Do not enter production
-          credentials until your team has verified the configured backend.
+          Use only synthetic demo credentials with the local operations service.
+          Never enter real utility credentials here.
         </Notice>
         <form className="form" onSubmit={login}>
           <label>
@@ -110,9 +130,54 @@ function Login({ onSession, onBack }) {
           </button>
         </form>
         <ErrorText error={error} />
-        <button className="btn secondary block" onClick={resume} disabled={busy}>
+        <button
+          className="btn secondary block"
+          onClick={resume}
+          disabled={busy}
+        >
           Use existing server session
         </button>
+        <button
+          className="text-button"
+          onClick={() => {
+            setRegister((v) => !v)
+            setRegistrationNotice('')
+          }}
+        >
+          {register
+            ? 'Hide registration request'
+            : 'New consumer? Request registration'}
+        </button>
+        {register && (
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setRegistrationNotice(
+                'Registration request prepared locally. An administrator must verify this existing synthetic service number and provision an account; no account has been created.',
+              )
+            }}
+          >
+            <label>
+              Existing synthetic service number
+              <input
+                required
+                maxLength={80}
+                value={serviceNumber}
+                onChange={(e) => {
+                  setServiceNumber(e.target.value)
+                  setRegistrationNotice('')
+                }}
+              />
+            </label>
+            <button className="btn secondary" type="submit">
+              Prepare registration request
+            </button>
+            {registrationNotice && (
+              <Notice tone="info">{registrationNotice}</Notice>
+            )}
+          </form>
+        )}
         <button className="text-button" onClick={onBack}>
           Return to synthetic demo
         </button>
@@ -124,7 +189,7 @@ export default function App() {
   const [mode, setMode] = useState('demo')
   const [demoRole, setDemoRole] = useState('manager')
   const [profile, setProfile] = useState(null)
-  const [page, setPage] = useState('overview')
+  const [page, setPage] = useState(() => location.hash.slice(2) || 'overview')
   const [menu, setMenu] = useState(false)
   const [sessionError, setSessionError] = useState('')
   useEffect(() => {
@@ -137,20 +202,28 @@ export default function App() {
   }, [menu])
   const demo = mode === 'demo'
   const role = demo ? demoRole : profile?.role
+  useEffect(() => {
+    const change = () => setPage(location.hash.slice(2) || 'overview')
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [])
   function go(next) {
     if (canAccess(role, next)) {
+      location.hash = '/' + next
       setPage(next)
       setMenu(false)
     }
   }
   function changeRole(next) {
     setDemoRole(next)
+    location.hash = '/overview'
     setPage('overview')
     setMenu(false)
   }
   function session(user) {
     setProfile(user)
     setMode('connected')
+    location.hash = '/overview'
     setPage('overview')
     setSessionError('')
   }
@@ -186,6 +259,11 @@ export default function App() {
     approvals: <Approvals {...common} />,
     assistant: <Assistant {...common} />,
     audit: <Audit {...common} />,
+    directory: <Directory {...common} />,
+    maintenance: <Maintenance {...common} />,
+    workplan: <Workplan {...common} />,
+    service: <Service {...common} />,
+    reports: <Reports {...common} />,
   }
   return (
     <div className="app">
@@ -248,7 +326,9 @@ export default function App() {
             <span className="status-dot" />
             <div>
               <strong>{demo ? 'Demo mode' : 'Session mode'}</strong>
-              <small>{demo ? 'No live grid connection' : 'Server permissions apply'}</small>
+              <small>
+                {demo ? 'No live grid connection' : 'Server permissions apply'}
+              </small>
             </div>
           </div>
           <div className="role-footer">
@@ -324,8 +404,8 @@ export default function App() {
             <div className="demo-banner">
               <AlertCircle size={17} />
               <span>
-                <strong>Synthetic demonstration</strong> · Data is illustrative, not live telemetry.
-                Operational actions remain drafts.
+                <strong>Synthetic demonstration</strong> · Data is illustrative,
+                not live telemetry. Operational actions remain drafts.
               </span>
             </div>
           )}

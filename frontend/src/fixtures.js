@@ -17,9 +17,24 @@ export const demoNetwork = [
     current_pct: null,
     risk: 'High',
     forecasts: [
-      { horizon: '24h', peak_pct: 108, uncertainty_pct: 8, method: 'AI branch synthetic baseline' },
-      { horizon: '7d', peak_pct: 101, uncertainty_pct: 8, method: 'AI branch synthetic baseline' },
-      { horizon: '30d', peak_pct: 96, uncertainty_pct: 8, method: 'AI branch synthetic baseline' },
+      {
+        horizon: '24h',
+        peak_pct: 108,
+        uncertainty_pct: 8,
+        method: 'AI branch synthetic baseline',
+      },
+      {
+        horizon: '7d',
+        peak_pct: 101,
+        uncertainty_pct: 8,
+        method: 'AI branch synthetic baseline',
+      },
+      {
+        horizon: '30d',
+        peak_pct: 96,
+        uncertainty_pct: 8,
+        method: 'AI branch synthetic baseline',
+      },
     ],
     factors: [
       'Next-evening predicted demand exceeds rated limit by 8 percentage points.',
@@ -103,6 +118,20 @@ export const complaints = [
     description: 'Low voltage near market',
     status: 'Pending confirmation',
     priority: 'Medium',
+    ...fixtureMeta,
+  },
+  {
+    id: 'C-104',
+    type: 'Low voltage',
+    service_last4: '0104',
+    village: 'Village A',
+    street: 'Market road',
+    landmark: 'Market',
+    asset: 'T-04',
+    feeder: 'F-12',
+    description: 'market daggara voltage takkuva undi',
+    status: 'Pending confirmation',
+    priority: 'High',
     ...fixtureMeta,
   },
 ]

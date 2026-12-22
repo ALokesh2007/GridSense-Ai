@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Plus, Search as SearchIcon, ShieldAlert } from 'lucide-react'
 import { api } from './api.js'
+import { intakePayload } from './managementModel.js'
 import { complaints, demoConsumer, draftMessage } from './fixtures.js'
 import {
   COMPLAINT_TYPES,
@@ -27,7 +28,11 @@ import {
 
 const OWN_DEMO = complaints.filter((c) => c.id === 'C-101')
 function ConsumerForm({ demo, onCreated }) {
-  const [form, setForm] = useState({ type: 'Low voltage', location: '', description: '' })
+  const [form, setForm] = useState({
+    type: 'Low voltage',
+    location: '',
+    description: '',
+  })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
@@ -69,7 +74,10 @@ function ConsumerForm({ demo, onCreated }) {
       <form className="form" onSubmit={submit}>
         <label>
           Issue type
-          <select value={form.type} onChange={(e) => update('type', e.target.value)}>
+          <select
+            value={form.type}
+            onChange={(e) => update('type', e.target.value)}
+          >
             {COMPLAINT_TYPES.map((t) => (
               <option key={t}>{t}</option>
             ))}
@@ -98,24 +106,33 @@ function ConsumerForm({ demo, onCreated }) {
           />
         </label>
         <div className="form-hint">
-          For immediate electrical danger, use your utility's official emergency channel; do not
-          touch damaged equipment.
+          For immediate electrical danger, use your utility's official emergency
+          channel; do not touch damaged equipment.
         </div>
         <button className="btn primary" disabled={busy} type="submit">
           <Plus size={18} />
-          {busy ? 'Submitting…' : demo ? 'Prepare demo draft' : 'Submit complaint'}
+          {busy
+            ? 'Submitting…'
+            : demo
+              ? 'Prepare demo draft'
+              : 'Submit complaint'}
         </button>
         <ErrorText error={error} />
         {result && (
           <Notice
             tone="info"
-            title={result.draft ? 'Draft prepared — not submitted' : 'Server returned a ticket'}
+            title={
+              result.draft
+                ? 'Draft prepared — not submitted'
+                : 'Server returned a ticket'
+            }
           >
             {result.draft ? (
               'This draft has no real ticket number. Sign in to an integrated service to submit.'
             ) : (
               <>
-                Reference: <strong>{result.reference}</strong> · Status: {complaintStatus(result)}
+                Reference: <strong>{result.reference}</strong> · Status:{' '}
+                {complaintStatus(result)}
               </>
             )}
           </Notice>
@@ -143,16 +160,23 @@ function ConsumerComplaints({ demo, profile }) {
               <dt>Account</dt>
               <dd>{user?.display_name || 'Signed-in consumer'}</dd>
               <dt>Service number</dt>
-              <dd>{user?.service_last4 ? '•••• ' + user.service_last4 : 'Not provided'}</dd>
+              <dd>
+                {user?.service_last4
+                  ? '•••• ' + user.service_last4
+                  : 'Not provided'}
+              </dd>
               <dt>Service location</dt>
               <dd>{user?.village || 'Not provided'}</dd>
               <dt>Consumption</dt>
               <dd>
-                {user?.consumption_kwh != null ? user.consumption_kwh + ' kWh' : 'Not available'}
+                {user?.consumption_kwh != null
+                  ? user.consumption_kwh + ' kWh'
+                  : 'Not available'}
               </dd>
             </dl>
             <Notice tone="info">
-              Service status is unverified unless the authorised utility supplies confirmation.
+              Service status is unverified unless the authorised utility
+              supplies confirmation.
             </Notice>
           </Panel>
           <Panel title="My complaint history">
@@ -177,12 +201,40 @@ function ConsumerComplaints({ demo, profile }) {
 }
 function SupportDetail({ record, records, demo }) {
   const [draft, setDraft] = useState(demo ? draftMessage : '')
+  const [language, setLanguage] = useState('English')
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState('')
   const [error, setError] = useState('')
-  const candidates = records
+  const localCandidates = records
     .filter((r) => r.id !== record.id)
     .map((other) => ({ other, ...groupingDecision(record, other) }))
+  const candidates =
+    !demo && Array.isArray(record.related)
+      ? record.related.map((r) => ({
+          other: {
+            id: r.complaint_id,
+            village: r.village,
+            asset: r.transformer_id,
+            feeder: r.feeder_id,
+          },
+          candidate: r.candidate_for_review === true && !r.conflicts?.length,
+          reason: [
+            r.possible_duplicate
+              ? 'Possible duplicate — verify ownership/time'
+              : null,
+            r.similarity_score != null
+              ? 'Language similarity ' +
+                Math.round(r.similarity_score * 100) +
+                '%'
+              : null,
+            r.similarity_method,
+            r.conflicts?.join(', '),
+            'No automatic merge',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }))
+      : localCandidates
   async function escalate() {
     if (!draft.trim()) {
       setError('Enter a review draft first.')
@@ -193,11 +245,15 @@ function SupportDetail({ record, records, demo }) {
     setOutcome('')
     try {
       if (demo) {
-        setOutcome('Draft prepared locally. No field request or communication sent.')
+        setOutcome(
+          'Draft prepared locally. No field request or communication sent.',
+        )
         return
       }
       await api.escalate(record.id, draft)
-      setOutcome('Server accepted the review request. Check the review queue for confirmation.')
+      setOutcome(
+        'Server accepted the review request. Check the review queue for confirmation.',
+      )
     } catch (e) {
       setError(e.message)
     } finally {
@@ -210,7 +266,9 @@ function SupportDetail({ record, records, demo }) {
         title={record.id + ' · ' + record.type}
         subtitle="Complaint details"
         action={
-          <Badge tone={toneRisk(record.priority)}>{record.priority || 'Unknown'} priority</Badge>
+          <Badge tone={toneRisk(record.priority)}>
+            {record.priority || 'Unknown'} priority
+          </Badge>
         }
       >
         <div className="details-grid">
@@ -225,7 +283,9 @@ function SupportDetail({ record, records, demo }) {
           <div>
             <span>Service</span>
             <strong>
-              {record.service_last4 ? '•••• ' + record.service_last4 : 'Not supplied'}
+              {record.service_last4
+                ? '•••• ' + record.service_last4
+                : 'Not supplied'}
             </strong>
           </div>
           <div>
@@ -247,7 +307,9 @@ function SupportDetail({ record, records, demo }) {
             </strong>
           </div>
         </div>
-        <p className="description-quote">{record.description || 'Description unavailable'}</p>
+        <p className="description-quote">
+          {record.description || 'Description unavailable'}
+        </p>
         <EvidenceMeta item={record} />
         <Notice title="Service status requires verification">
           {authorisedConfirmation(record)
@@ -272,7 +334,8 @@ function SupportDetail({ record, records, demo }) {
               </div>
               <p>{c.reason}</p>
               <p className="subtle">
-                {c.other.asset || 'Unknown asset'} · {c.other.feeder || 'Unknown feeder'} ·{' '}
+                {c.other.asset || 'Unknown asset'} ·{' '}
+                {c.other.feeder || 'Unknown feeder'} ·{' '}
                 {c.other.landmark || 'No landmark'}
               </p>
             </article>
@@ -284,15 +347,42 @@ function SupportDetail({ record, records, demo }) {
           />
         )}
       </Panel>
+      {record.priority_detail && (
+        <Panel title="Priority evidence">
+          <dl className="details">
+            <dt>Distinct reporting services</dt>
+            <dd>
+              {record.priority_detail.distinct_reported_services ?? 'Unknown'}
+            </dd>
+            <dt>Confirmed affected services</dt>
+            <dd>
+              {record.priority_detail.confirmed_affected_services ?? 'Unknown'}
+            </dd>
+            <dt>Evidenced duration (hours)</dt>
+            <dd>
+              {record.priority_detail.evidenced_duration_hours ?? 'Unknown'}
+            </dd>
+            <dt>Critical service impact report</dt>
+            <dd>
+              {record.priority_detail.reported_critical_service
+                ? 'Yes'
+                : 'Not reported'}
+            </dd>
+            <dt>Review score</dt>
+            <dd>{record.priority_detail.score ?? 'Unknown'}</dd>
+          </dl>
+        </Panel>
+      )}
       <Panel title="Field & maintenance evidence">
         {demo ? (
           <>
             <Notice title="Conflicting field note">
-              FE-12 references T-09; F-12 / Village A reports map to T-04. Neither report
-              establishes a confirmed outage.
+              FE-12 references T-09; F-12 / Village A reports map to T-04.
+              Neither report establishes a confirmed outage.
             </Notice>
             <p>
-              Planned maintenance covers Village A only. Village B remains outside that coverage.
+              Planned maintenance covers Village A only. Village B remains
+              outside that coverage.
             </p>
           </>
         ) : (
@@ -303,6 +393,26 @@ function SupportDetail({ record, records, demo }) {
         title="Consumer update draft"
         subtitle="Review required · public sending is not supported"
       >
+        <label className="form">
+          Draft language
+          <select
+            value={language}
+            onChange={(e) => {
+              setLanguage(e.target.value)
+              setOutcome('')
+              setDraft(
+                e.target.value === 'Telugu'
+                  ? 'మార్కెట్ దగ్గర తక్కువ వోల్టేజ్ ఫిర్యాదులను పరిశీలిస్తున్నాము. సరఫరా స్థితి ఇంకా నిర్ధారించబడలేదు. అధికారిక క్షేత్ర పరిశీలన అవసరం.'
+                  : demo
+                    ? draftMessage
+                    : 'We are reviewing your report. The affected asset and supply status have not been verified. Authorised field confirmation is required.',
+              )
+            }}
+          >
+            <option>English</option>
+            <option>Telugu</option>
+          </select>
+        </label>
         <label className="form">
           <span>Draft text</span>
           <textarea
@@ -317,9 +427,17 @@ function SupportDetail({ record, records, demo }) {
           />
         </label>
         <EvidenceMeta item={record} />
-        <button className="btn primary" disabled={busy || !draft.trim()} onClick={escalate}>
+        <button
+          className="btn primary"
+          disabled={busy || !draft.trim()}
+          onClick={escalate}
+        >
           <ShieldAlert size={17} />
-          {busy ? 'Requesting…' : demo ? 'Prepare escalation draft' : 'Request authorised review'}
+          {busy
+            ? 'Requesting…'
+            : demo
+              ? 'Prepare escalation draft'
+              : 'Request authorised review'}
         </button>
         <ErrorText error={error} />
         {outcome && <Notice tone="info">{outcome}</Notice>}
@@ -328,14 +446,18 @@ function SupportDetail({ record, records, demo }) {
   )
 }
 export default function Complaints({ demo, role, profile }) {
-  if (role === 'consumer') return <ConsumerComplaints demo={demo} profile={profile} />
+  if (role === 'consumer')
+    return <ConsumerComplaints demo={demo} profile={profile} />
   return <SupportComplaints demo={demo} />
 }
 function SupportComplaints({ demo }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('All')
   const [selected, setSelected] = useState('C-101')
-  const load = useCallback((signal) => api.complaints(false, signal, query.trim()), [query])
+  const load = useCallback(
+    (signal) => api.complaints(false, signal, query.trim()),
+    [query],
+  )
   const state = useCollection({ demo, fixture: complaints, load })
   const filtered = (
     demo
@@ -373,9 +495,15 @@ function SupportComplaints({ demo }) {
     {
       key: 'priority',
       title: 'Priority',
-      render: (r) => <Badge tone={toneRisk(r.priority)}>{r.priority || 'Unknown'}</Badge>,
+      render: (r) => (
+        <Badge tone={toneRisk(r.priority)}>{r.priority || 'Unknown'}</Badge>
+      ),
     },
-    { key: 'status', title: 'Status', render: (r) => <Badge>{complaintStatus(r)}</Badge> },
+    {
+      key: 'status',
+      title: 'Status',
+      render: (r) => <Badge>{complaintStatus(r)}</Badge>,
+    },
   ]
   return (
     <>
@@ -386,11 +514,12 @@ function SupportComplaints({ demo }) {
       />
       {demo && (
         <Notice tone="info">
-          <strong>F-12 scenario:</strong> 26 reported low-voltage complaints across two villages.
-          Three illustrative sample tickets below are not the complete set; the number of actually
-          affected consumers is unknown.
+          <strong>F-12 scenario:</strong> 26 reported low-voltage complaints
+          across two villages. The illustrative sample tickets below are not the
+          complete set; the number of actually affected consumers is unknown.
         </Notice>
       )}
+      <StaffIntake demo={demo} refresh={state.refresh} />
       <Panel
         title="Complaint queue"
         subtitle={
@@ -424,11 +553,174 @@ function SupportComplaints({ demo }) {
         </CollectionState>
       </Panel>
       {record ? (
-        <SupportDetail key={record.id} record={record} records={state.items} demo={demo} />
+        <SupportDetail
+          key={record.id}
+          record={record}
+          records={state.items}
+          demo={demo}
+        />
       ) : (
         !state.loading &&
-        !state.error && <Empty icon={SearchIcon} title="Select a complaint to review" />
+        !state.error && (
+          <Empty icon={SearchIcon} title="Select a complaint to review" />
+        )
       )}
     </>
+  )
+}
+
+function StaffIntake({ demo, refresh }) {
+  const [open, setOpen] = useState(false),
+    [form, setForm] = useState({
+      service: '',
+      type: 'Low voltage',
+      village: '',
+      landmark: '',
+      feeder: '',
+      transformer: '',
+      description: '',
+      reported: '',
+      urgent: false,
+    })
+  const [message, setMessage] = useState(''),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false)
+  function change(key, value) {
+    setForm((f) => ({ ...f, [key]: value }))
+    setError('')
+    setMessage('')
+  }
+  async function submit(e) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const body = intakePayload(form)
+      if (demo) {
+        setMessage('Local complaint intake draft validated; no ticket issued.')
+        return
+      }
+      const record = await api.staffComplaint(body)
+      if (!record?.id)
+        throw new Error('No reference returned; check queue before retrying.')
+      setMessage(
+        'Server registered ' +
+          record.id +
+          '; service status requires verification.',
+      )
+      refresh()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Panel
+      title="Incoming & urgent reports"
+      action={
+        <button className="btn secondary" onClick={() => setOpen((v) => !v)}>
+          {open ? 'Close intake' : 'Record incoming complaint'}
+        </button>
+      }
+    >
+      {open && (
+        <form className="form" onSubmit={submit}>
+          <div className="two-col">
+            <label>
+              Service number
+              <input
+                required
+                maxLength={80}
+                value={form.service}
+                onChange={(e) => change('service', e.target.value)}
+              />
+            </label>
+            <label>
+              Issue type
+              <select
+                value={form.type}
+                onChange={(e) => change('type', e.target.value)}
+              >
+                {COMPLAINT_TYPES.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Reported village
+              <input
+                required
+                maxLength={160}
+                value={form.village}
+                onChange={(e) => change('village', e.target.value)}
+              />
+            </label>
+            <label>
+              Landmark
+              <input
+                maxLength={160}
+                value={form.landmark}
+                onChange={(e) => change('landmark', e.target.value)}
+              />
+            </label>
+            <label>
+              Reported feeder (optional)
+              <input
+                value={form.feeder}
+                onChange={(e) => change('feeder', e.target.value)}
+              />
+            </label>
+            <label>
+              Reported transformer (optional)
+              <input
+                value={form.transformer}
+                onChange={(e) => change('transformer', e.target.value)}
+              />
+            </label>
+            <label>
+              Time reported
+              <input
+                required
+                type="datetime-local"
+                value={form.reported}
+                onChange={(e) => change('reported', e.target.value)}
+              />
+            </label>
+            <label>
+              Priority flag
+              <select
+                value={String(form.urgent)}
+                onChange={(e) => change('urgent', e.target.value === 'true')}
+              >
+                <option value="false">Standard report</option>
+                <option value="true">Urgent report</option>
+              </select>
+            </label>
+          </div>
+          <label>
+            Complaint details
+            <textarea
+              required
+              minLength={10}
+              maxLength={3000}
+              value={form.description}
+              onChange={(e) => change('description', e.target.value)}
+            />
+          </label>
+          <Notice>
+            Reported asset/location claims are not verified. Use official
+            emergency channels for immediate hazards; never recommend unsafe
+            field actions.
+          </Notice>
+          <button className="btn primary" disabled={busy}>
+            {demo ? 'Prepare intake draft' : 'Register reported complaint'}
+          </button>
+          <ErrorText error={error} />
+          {message && <Notice tone="info">{message}</Notice>}
+        </form>
+      )}
+    </Panel>
   )
 }

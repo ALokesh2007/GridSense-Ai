@@ -5,7 +5,6 @@ import {
   Badge,
   CollectionState,
   DataTable,
-  Empty,
   ErrorText,
   EvidenceMeta,
   Head,
@@ -16,6 +15,7 @@ import {
   useCollection,
 } from './ui.jsx'
 import { fmtTime, searchRecords } from './model.js'
+import { fileDraft } from './managementModel.js'
 const NO_RECORDS = []
 function TaskDetail({ task, demo, refresh, canWrite }) {
   const [note, setNote] = useState('')
@@ -23,18 +23,23 @@ function TaskDetail({ task, demo, refresh, canWrite }) {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [status, setStatus] = useState('In progress')
+  const [photo, setPhoto] = useState(null)
   async function send(kind) {
     setPending(true)
     setError('')
     setMessage('')
     try {
       if (demo) {
-        setMessage('Local draft only — no evidence was submitted or task status changed.')
+        setMessage(
+          'Local draft only — no evidence was submitted or task status changed.',
+        )
         return
       }
       if (kind === 'note') await api.note(task.id, note.trim())
       else await api.taskStatus(task.id, status)
-      setMessage('Server accepted the request; refreshed task records are authoritative.')
+      setMessage(
+        'Server accepted the request; refreshed task records are authoritative.',
+      )
       setNote('')
       refresh()
     } catch (e) {
@@ -47,7 +52,11 @@ function TaskDetail({ task, demo, refresh, canWrite }) {
     <Panel
       title={task.title}
       subtitle={task.id + ' · ' + (task.asset || 'Unknown asset')}
-      action={<Badge tone={toneRisk(task.urgency)}>{task.urgency || 'Unknown'} urgency</Badge>}
+      action={
+        <Badge tone={toneRisk(task.urgency)}>
+          {task.urgency || 'Unknown'} urgency
+        </Badge>
+      }
     >
       <dl className="details">
         <dt>Location</dt>
@@ -63,7 +72,8 @@ function TaskDetail({ task, demo, refresh, canWrite }) {
       <p>{task.evidence || 'No supporting evidence supplied.'}</p>
       <EvidenceMeta item={task} />
       <Notice>
-        Field notes are observations, not authorised confirmation of a fault or restoration.
+        Field notes are observations, not authorised confirmation of a fault or
+        restoration.
       </Notice>
       {canWrite && (
         <div className="form">
@@ -85,6 +95,31 @@ function TaskDetail({ task, demo, refresh, canWrite }) {
             {demo ? 'Prepare field note draft' : 'Submit observation'}
           </button>
           <label>
+            Inspection photograph (local draft)
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                setError('')
+                setPhoto(null)
+                if (e.target.files?.[0])
+                  try {
+                    setPhoto(fileDraft(e.target.files[0]))
+                  } catch (err) {
+                    setError(err.message)
+                  }
+              }}
+            />
+          </label>
+          {photo && (
+            <Notice tone="info">
+              {photo.name} · {Math.ceil(photo.size / 1024)} KB. Photo metadata
+              is in this local draft only. The inspected backend does not
+              provide a photograph-upload endpoint; do not upload real consumer
+              images.
+            </Notice>
+          )}
+          <label>
             Requested work status
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
               <option>In progress</option>
@@ -92,7 +127,11 @@ function TaskDetail({ task, demo, refresh, canWrite }) {
               <option>Blocked</option>
             </select>
           </label>
-          <button className="btn secondary" disabled={pending} onClick={() => send('status')}>
+          <button
+            className="btn secondary"
+            disabled={pending}
+            onClick={() => send('status')}
+          >
             {demo ? 'Prepare status draft' : 'Request task status update'}
           </button>
         </div>
@@ -115,17 +154,30 @@ function TaskDetail({ task, demo, refresh, canWrite }) {
   )
 }
 export function Field({ demo, role }) {
-  const load = useCallback((signal) => api.tasks(role === 'technician', signal), [role])
+  const load = useCallback(
+    (signal) => api.tasks(role === 'technician', signal),
+    [role],
+  )
   const state = useCollection({ demo, fixture: tasks, load })
   const [selected, setSelected] = useState('INS-F12')
   const [query, setQuery] = useState('')
-  const rows = searchRecords(state.items, query, ['id', 'title', 'asset', 'location', 'status'])
+  const rows = searchRecords(state.items, query, [
+    'id',
+    'title',
+    'asset',
+    'location',
+    'status',
+  ])
   const task = rows.find((t) => t.id === selected) || rows[0]
   return (
     <>
       <Head
         eyebrow="Field operations"
-        title={role === 'technician' ? 'My inspection workspace' : 'Field work & inspections'}
+        title={
+          role === 'technician'
+            ? 'My inspection workspace'
+            : 'Field work & inspections'
+        }
         description={
           role === 'technician'
             ? 'Review assigned tasks and submit observations for authorised verification.'
@@ -134,14 +186,18 @@ export function Field({ demo, role }) {
       />
       {demo && (
         <Notice tone="info">
-          Example proposed inspection, not an assignment. Crew availability and capacity are not
-          supplied.
+          Example proposed inspection, not an assignment. Crew availability and
+          capacity are not supplied.
         </Notice>
       )}
       <Panel
         title="Inspection queue"
         action={
-          <Search value={query} onChange={setQuery} placeholder="Search inspection or asset" />
+          <Search
+            value={query}
+            onChange={setQuery}
+            placeholder="Search inspection or asset"
+          />
         }
       >
         <CollectionState state={state}>
@@ -151,7 +207,10 @@ export function Field({ demo, role }) {
                 key: 'id',
                 title: 'Reference',
                 render: (t) => (
-                  <button className="text-button" onClick={() => setSelected(t.id)}>
+                  <button
+                    className="text-button"
+                    onClick={() => setSelected(t.id)}
+                  >
                     {t.id}
                   </button>
                 ),
@@ -161,7 +220,11 @@ export function Field({ demo, role }) {
               {
                 key: 'urgency',
                 title: 'Urgency',
-                render: (t) => <Badge tone={toneRisk(t.urgency)}>{t.urgency || 'Unknown'}</Badge>,
+                render: (t) => (
+                  <Badge tone={toneRisk(t.urgency)}>
+                    {t.urgency || 'Unknown'}
+                  </Badge>
+                ),
               },
               { key: 'status', title: 'Status' },
             ]}
@@ -193,11 +256,15 @@ export function Approvals({ demo }) {
     setError('')
     try {
       if (demo) {
-        setMessage('Demonstration only. No approval or field dispatch was performed.')
+        setMessage(
+          'Demonstration only. No approval or field dispatch was performed.',
+        )
         return
       }
       await api.review(item.id, decision)
-      setMessage('Server accepted the review request. Recheck the queue for authoritative status.')
+      setMessage(
+        'Server accepted the review request. Recheck the queue for authoritative status.',
+      )
       state.refresh()
     } catch (err) {
       setError(err.message)
@@ -257,6 +324,11 @@ export function Audit({ demo }) {
   const usersLoad = useCallback((signal) => api.users(signal), [])
   const audit = useCollection({ demo, fixture: NO_RECORDS, load: auditLoad })
   const users = useCollection({ demo, fixture: NO_RECORDS, load: usersLoad })
+  const configLoad = useCallback(
+    async (signal) => [await api.config(signal)],
+    [],
+  )
+  const config = useCollection({ demo, fixture: NO_RECORDS, load: configLoad })
   return (
     <>
       <Head
@@ -265,11 +337,15 @@ export function Audit({ demo }) {
         description="Review server-authorised account roles, settings and operational event history."
       />
       <Notice tone="info">
-        Role visibility is not an authorisation boundary. The backend must enforce each privileged
-        action. No account changes are supported without an agreed contract.
+        Role visibility is not an authorisation boundary. The backend must
+        enforce each privileged action. No account changes are supported without
+        an agreed contract.
       </Notice>
       <Panel title="Users & roles">
-        <CollectionState state={users} empty="No authorised user records supplied">
+        <CollectionState
+          state={users}
+          empty="No authorised user records supplied"
+        >
           <DataTable
             columns={[
               { key: 'id', title: 'User ID' },
@@ -295,10 +371,19 @@ export function Audit({ demo }) {
         </CollectionState>
       </Panel>
       <Panel title="Integration settings">
-        <Empty
-          title="No system settings endpoint"
-          description="Configuration management is awaiting the operations/RBAC contract. No settings have been changed."
-        />
+        <CollectionState
+          state={config}
+          empty="No server configuration in local demo"
+        >
+          <dl className="details">
+            {Object.entries(config.items[0] || {}).map(([key, val]) => (
+              <div key={key} className="detail-entry">
+                <dt>{key.replaceAll('_', ' ')}</dt>
+                <dd>{String(val)}</dd>
+              </div>
+            ))}
+          </dl>
+        </CollectionState>
       </Panel>
     </>
   )

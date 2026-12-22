@@ -6,6 +6,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       proxy: {
+        '/api/ml': {
+          target: env.GRIDSENSE_ML_API_TARGET || env.GRIDSENSE_API_TARGET || 'http://127.0.0.1:8000',
+          changeOrigin: true,
+        },
         '/api': { target: env.GRIDSENSE_API_TARGET || 'http://127.0.0.1:8000', changeOrigin: true },
         '/health': {
           target: env.GRIDSENSE_API_TARGET || 'http://127.0.0.1:8000',

@@ -83,3 +83,31 @@ test('field note marked observation and paths encode asset/task identity', async
     verification: 'observation',
   })
 })
+
+test('ML adapter uses read-only contracts and maps returned asset fields', async () => {
+  const fetcher = async (url, options) => {
+    if (url.endsWith('/api/ml/assets'))
+      return new Response(
+        JSON.stringify({
+          assets: [
+            { asset_id: 'F-12', kind: 'feeder', rated_kva: 1000, connected_consumers: 1850 },
+          ],
+          simulated: true,
+        }),
+      )
+    return new Response(JSON.stringify({ ok: true, method: options.method }))
+  }
+  const api = createApi({ base: 'https://example.test', fetcher })
+  const assets = await api.network()
+  assert.equal(assets[0].id, 'F-12')
+  assert.equal(assets[0].rated_kva, 1000)
+  assert.equal(assets[0].synthetic, true)
+  await api.mlForecast('F-12', '24h')
+  await api.mlRisk('F-12', '7d')
+  await api.mlHistory('T-04', 168)
+  await api.mlEvaluation('F-12')
+  await api.mlAnomalies('F-09')
+  await api.mlMaintenance()
+  await api.mlScenario()
+  await api.mlWhatIf({ asset_id: 'F-12', horizon: '24h', demand_pct: 10 })
+})
