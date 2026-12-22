@@ -77,3 +77,36 @@ def test_csrf_and_ingestion_fail_closed(integrated):
     assert result.status_code == 200 and not result.json()['trusted']
     found = admin.post('/api/retrieval/search',json={'query':'dispatch crew'}).json()
     assert found['review_required']
+
+
+def test_cross_language_search_and_cited_safe_draft(integrated):
+    support = session(integrated, 'support')
+    found = support.get('/api/complaints', params={'q': 'మార్కెట్ దగ్గర వోల్టేజ్ తక్కువగా ఉంది'})
+    assert found.status_code == 200
+    ids = {r['id'] for r in found.json()['items']}
+    assert 'C-101' in ids and 'C-102' in ids
+    # The similar Village C report may be a search candidate, never a merged case.
+    assert support.get('/api/complaints/C-127').json()['asset'] == 'T-09'
+    en = support.get('/api/complaints/C-101/draft-update', params={'language': 'en'}).json()
+    te = support.get('/api/complaints/C-101/draft-update', params={'language': 'te'}).json()
+    assert 'M-12' in en['evidence_refs'] and en['last_verified_at'] is None
+    assert en['review_required'] and not en['sent']
+    assert 'has not been confirmed' in en['draft']
+    assert 'నిర్ధారించబడలేదు' in te['draft']
+    other = support.get('/api/complaints/C-115/draft-update').json()
+    assert 'M-12' not in other['evidence_refs']
+    assert session(integrated, 'consumer').get('/api/complaints/C-101/draft-update').status_code == 403
+
+
+def test_ranked_skill_matched_crew_plan_is_draft_only(integrated):
+    manager = session(integrated, 'manager')
+    result = manager.get('/api/field/plan')
+    assert result.status_code == 200
+    plan = result.json()
+    assert plan['items'][0]['task_id'] == 'INS-HOSP-01'
+    assert plan['items'][0]['suggested_crew_id']
+    assert plan['items'][0]['required_skill'].lower() == 'critical-service verification'
+    suggested = [row['suggested_crew_id'] for row in plan['items'] if row['suggested_crew_id']]
+    assert len(suggested) == len(set(suggested))
+    assert not plan['crew_assigned'] and not plan['dispatch_requested']
+    assert session(integrated, 'support').get('/api/field/plan').status_code == 403

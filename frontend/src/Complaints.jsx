@@ -177,6 +177,8 @@ function ConsumerComplaints({ demo, profile }) {
 }
 function SupportDetail({ record, records, demo, role, refresh }) {
   const [draft, setDraft] = useState(demo ? draftMessage : '')
+  const [draftLanguage, setDraftLanguage] = useState('en')
+  const [draftEvidence, setDraftEvidence] = useState(null)
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState('')
   const [error, setError] = useState('')
@@ -206,6 +208,15 @@ function SupportDetail({ record, records, demo, role, refresh }) {
     } finally {
       setBusy(false)
     }
+  }
+  async function prepareDraft() {
+    setBusy(true); setError(''); setOutcome('')
+    try {
+      if (demo) { setDraft(draftMessage); return }
+      const generated = await api.draftUpdate(record.id, draftLanguage)
+      setDraft(generated.draft)
+      setDraftEvidence(generated)
+    } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
   async function confirm() {
     if (!confirmationSource.trim() || !confirmationEvidence.trim()) {
@@ -360,6 +371,10 @@ function SupportDetail({ record, records, demo, role, refresh }) {
         title="Consumer update draft"
         subtitle="Review required · public sending is not supported"
       >
+        <div className="form">
+          <label>Draft language<select value={draftLanguage} onChange={(e) => setDraftLanguage(e.target.value)}><option value="en">English</option><option value="te">Simple Telugu</option></select></label>
+          <button className="btn secondary" disabled={busy} onClick={prepareDraft}>Prepare cautious draft</button>
+        </div>
         <label className="form">
           <span>Draft text</span>
           <textarea
@@ -374,6 +389,7 @@ function SupportDetail({ record, records, demo, role, refresh }) {
           />
         </label>
         <EvidenceMeta item={record} />
+        {draftEvidence && <p className="subtle">Draft sources: {draftEvidence.evidence_refs.join(', ')} · Last verified: {draftEvidence.last_verified_at || 'Not verified'} · Staff review required</p>}
         <button className="btn primary" disabled={busy || !draft.trim()} onClick={escalate}>
           <ShieldAlert size={17} />
           {busy ? 'Requesting…' : demo ? 'Prepare escalation draft' : 'Request authorised review'}

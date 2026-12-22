@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .safety import mask_pii, safety_review
+from .matching import complaint_matches
 
 
 ROLES = {"admin", "manager", "engineer", "technician", "support", "consumer"}
@@ -351,7 +352,13 @@ class OperationsStore:
         if owner_id:
             rows = [row for row in rows if row["owner_id"] == owner_id]
         if needle:
-            rows = [row for row in rows if needle in " ".join(str(row.get(key, "")) for key in ("id", "type", "village", "street", "landmark", "asset", "feeder", "description", "service_last4")).lower()]
+            literal = [row for row in rows if needle in " ".join(str(row.get(key, "")) for key in ("id", "type", "village", "street", "landmark", "asset", "feeder", "description", "service_last4")).lower()]
+            if len(needle) >= 5:
+                matches = complaint_matches(needle, ({"text": row["description"], "complaint_id": row["id"]} for row in rows), limit=50)
+                ids = {row['id'] for row in literal} | {m["complaint_id"] for m in matches if m["similarity_score"] >= 0.28}
+                rows = [row for row in rows if row["id"] in ids]
+            else:
+                rows = literal
         return [self.public(row) for row in rows]
 
     def get_complaint(self, reference: str) -> dict[str, Any] | None:

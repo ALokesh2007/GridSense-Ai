@@ -7,6 +7,7 @@ from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from .agents import CoordinatorAgent
+from .communication import draft_update
 from .data_factory import create_data_service
 from .operations import AuthService, CSRF_COOKIE, OperationsStore, SESSION_COOKIE, draft_is_safe, role_to_ai
 from .retrieval import Chunk, DocumentStore, IngestionError
@@ -218,6 +219,17 @@ def create_app() -> FastAPI:
         audit(user, "complaint.escalation_draft", "success", complaint_id, {"safety_flags": flags})
         return {"review": review, "draft": masked, "sent": False, "public_message_sent": False, "safety_flags": flags}
 
+    @app.get('/api/complaints/{complaint_id}/draft-update')
+    def complaint_draft(complaint_id: str, request: Request, language: str = 'en'):
+        authorized(request, 'admin', 'manager', 'support')
+        complaint = operations.get_complaint(complaint_id)
+        if not complaint:
+            raise HTTPException(404, 'Complaint not found')
+        try:
+            return draft_update(complaint, language)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
     @app.post("/api/complaints/{complaint_id}/confirmation")
     def complaint_confirmation(complaint_id: str, payload: EvidenceConfirmation, request: Request):
         user = authorized(request, "admin", "manager", "engineer")
@@ -245,6 +257,14 @@ def create_app() -> FastAPI:
         authorized(request, "admin", "manager", "engineer")
         rows = operations.priority_tasks()
         return {"items": rows, "count": len(rows), "ranking_basis": ["critical_service", "urgency", "verified_interruption_duration", "priority_score"], "dispatch_requested": False, "crew_assigned": False}
+
+    @app.get('/api/field/plan')
+    def field_plan(request: Request):
+        authorized(request, 'admin', 'manager', 'engineer')
+        if not hasattr(data_service, 'analytics'):
+            raise HTTPException(503, 'Synthetic crew data unavailable')
+        from .integration import inspection_plan
+        return inspection_plan(operations, data_service.analytics)
 
     @app.post("/api/field/tasks/{task_id}/notes")
     def field_note(task_id: str, payload: FieldNote, request: Request):

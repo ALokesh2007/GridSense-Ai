@@ -161,7 +161,9 @@ function TaskDetail({ task, demo, refresh, canWrite, canConfirm }) {
 }
 export function Field({ demo, role }) {
   const load = useCallback((signal) => api.tasks(role === 'technician', signal), [role])
+  const loadPlan = useCallback((signal) => api.fieldPlan(signal), [])
   const state = useCollection({ demo, fixture: tasks, load })
+  const plan = useCollection({ demo, fixture: NO_RECORDS, load: loadPlan })
   const [selected, setSelected] = useState('INS-F12')
   const [query, setQuery] = useState('')
   const rows = searchRecords(state.items, query, ['id', 'title', 'asset', 'location', 'status'])
@@ -183,6 +185,16 @@ export function Field({ demo, role }) {
           supplied.
         </Notice>
       )}
+      {!demo && role !== 'technician' && <Panel title="Inspection and crew review plan" subtitle="Synthetic availability snapshot · draft only · no assignment or dispatch">
+        <CollectionState state={plan} empty="No ranked inspection work returned">
+          {plan.items.map((item, index) => <article className="record" key={item.task_id}>
+            <strong>{index + 1}. {item.task_id} · {item.asset_id} · {item.urgency}</strong>
+            <p>{item.location} · Required skill: {item.required_skill}</p>
+            <p>Suggested crew: {item.suggested_crew_id || 'None available'} · {item.crew_availability} · Base: {item.crew_base_village || 'Unknown'}</p>
+            <p className="subtle">Sources: {item.evidence_refs.join(', ')} · Staff must verify availability and approve any assignment.</p>
+          </article>)}
+        </CollectionState>
+      </Panel>}
       <Panel
         title="Inspection queue"
         action={

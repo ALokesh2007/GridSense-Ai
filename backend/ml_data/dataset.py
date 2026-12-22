@@ -135,7 +135,9 @@ def generate() -> dict:
         tx = by_feeder[feeders[i]][0]
         add("maintenance", tx["asset_id"], tx["village"], 30+i*4, status="completed")
     for i in range(10):
-        add("crew", None, None, status="available" if i < 6 else "busy", crew_id=f"CREW-{i+1:02}")
+        skill = ("critical-service verification", "distribution transformer inspection", "interruption-duration verification")[i % 3]
+        add("crew", None, None, status="available" if i < 6 else "busy", crew_id=f"CREW-{i+1:02}",
+            skill=skill, base_village="Village A" if i % 2 == 0 else "Village B")
     for i in range(5):
         add("calendar", None, None, i*30, status="synthetic", type="market_or_holiday")
     for i in range(4):
