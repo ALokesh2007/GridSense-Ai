@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import create_app
+from backend.app.operations import AuthService, OperationsStore
 
 
 @pytest.fixture
@@ -13,6 +14,7 @@ def client():
 def login(client: TestClient, role: str) -> dict:
     result = client.post("/api/auth/login", json={"username": role, "password": "grid-sense-local"})
     assert result.status_code == 200, result.text
+    client.headers.update({"X-CSRF-Token": client.cookies.get("gridsense_csrf")})
     return result.json()
 
 
@@ -27,10 +29,9 @@ def test_login_sets_session_and_server_role_cannot_be_spoofed(client):
     assert profile["role"] == "consumer"
     assert client.get("/api/auth/me").json()["role"] == "consumer"
     assert client.get("/api/complaints").status_code == 403
-    # The request body role is ignored; the authenticated server role is used.
+    # Consumers cannot use the staff-only assistant, regardless of the body role.
     result = client.post("/api/chat", json={"question": "show staff review queue", "role": "admin"})
-    assert result.status_code == 200
-    assert "unknown-role-must-be-authorised-by-host-backend" in result.json()["safety_reasons"]
+    assert result.status_code == 403
 
 
 def test_consumer_can_create_and_only_sees_masked_pii(client):
@@ -125,3 +126,77 @@ def test_mounted_ml_routes_require_staff_session(client):
     result = client.get("/api/ml/assets")
     assert result.status_code == 200
     assert result.json()["simulated"] is True
+
+
+def test_csrf_protects_cookie_authenticated_mutations(client):
+    login(client, "consumer")
+    client.headers.pop("X-CSRF-Token", None)
+    rejected = client.post(
+        "/api/complaints",
+        json={"type": "Low voltage", "location": "Village A", "description": "Voltage drops in the evening."},
+    )
+    assert rejected.status_code == 403
+
+
+def test_login_throttles_repeated_failures(client):
+    for _ in range(5):
+        assert client.post("/api/auth/login", json={"username": "admin", "password": "wrong-pass"}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "admin", "password": "wrong-pass"}).status_code == 429
+
+
+def test_authorized_confirmation_requires_evidence_and_changes_state(client):
+    login(client, "manager")
+    missing = client.post(
+        "/api/complaints/C-101/confirmation",
+        json={"state": "confirmed_outage", "confirmation_source": "field inspection", "evidence_refs": ["FE-12"]},
+    )
+    assert missing.status_code == 422
+    confirmed = client.post(
+        "/api/complaints/C-101/confirmation",
+        json={"state": "confirmed_outage", "confirmation_source": "authorised field inspection", "evidence_refs": ["FE-12"], "evidence_verified": True},
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["complaint"]["verification"] == "authorized_confirmed"
+    assert confirmed.json()["complaint"]["status"] == "Confirmed outage"
+    assert confirmed.json()["public_message_sent"] is False
+
+
+def test_observation_cannot_confirm_and_only_authorized_staff_can_confirm_task(client):
+    login(client, "technician")
+    denied = client.post(
+        "/api/field/tasks/INS-F12/confirmation",
+        json={"state": "confirmed_restoration", "confirmation_source": "technician note", "evidence_refs": ["FE-12"], "evidence_verified": True},
+    )
+    assert denied.status_code == 403
+    login(client, "engineer")
+    queue = client.get("/api/field/tasks/priority")
+    assert queue.status_code == 200
+    assert queue.json()["items"][0]["id"] == "INS-HOSP-01"
+    assert queue.json()["items"][1]["id"] == "INS-LONG-02"
+    confirmed = client.post(
+        "/api/field/tasks/INS-F12/confirmation",
+        json={"state": "confirmed_restoration", "confirmation_source": "authorised engineer evidence", "evidence_refs": ["FE-12"], "evidence_verified": True},
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["restoration_confirmed"] is True
+
+
+def test_operations_state_persists_in_configured_sqlite(tmp_path, monkeypatch):
+    path = tmp_path / "operations.sqlite"
+    monkeypatch.setenv("GRID_SENSE_OPERATIONS_DB", str(path))
+    first = OperationsStore()
+    actor = {"id": "USR-consumer", "role": "consumer", "display_name": "Consumer"}
+    created = first.create_complaint(actor, {"type": "Meter issue", "location": "Village B", "description": "The meter display is not readable."})
+    second = OperationsStore()
+    assert second.get_complaint(created["id"])["description"] == "The meter display is not readable."
+
+
+def test_session_token_hash_persists_without_persisting_plain_token(tmp_path, monkeypatch):
+    path = tmp_path / "sessions.sqlite"
+    monkeypatch.setenv("GRID_SENSE_SESSION_DB", str(path))
+    first = AuthService()
+    user = first.authenticate("admin", "grid-sense-local")
+    token, _ = first.create_session(user)
+    second = AuthService()
+    assert second.resolve(token)["role"] == "admin"
+    assert token.encode() not in path.read_bytes()

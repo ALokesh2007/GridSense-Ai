@@ -13,6 +13,13 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
     const headers = { Accept: 'application/json' }
     if (body !== undefined && !(body instanceof FormData))
       headers['Content-Type'] = 'application/json'
+    if (typeof document !== 'undefined' && !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) {
+      const csrf = document.cookie
+        .split('; ')
+        .find((item) => item.startsWith('gridsense_csrf='))
+        ?.split('=')[1]
+      if (csrf) headers['X-CSRF-Token'] = decodeURIComponent(csrf)
+    }
     let result
     try {
       result = await fetcher(root + path, {
@@ -49,7 +56,7 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
       throw new ApiError('Unexpected server response. Verify the API configuration.', result.status)
     }
   }
-  // Ops and ML routes below are proposed integration interfaces, NOT established backend contracts.
+  // Operations and ML routes below are the integrated server contracts.
   const id = (value) => encodeURIComponent(value)
   const session = async () => {
     const profile = await request('/api/auth/me')
@@ -84,6 +91,12 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
       }),
     taskStatus: (task, status) =>
       request('/api/field/tasks/' + id(task) + '/status', { method: 'POST', body: { status } }),
+    taskPriority: (signal) => request('/api/field/tasks/priority', { signal }),
+    confirmTask: (task, confirmation) =>
+      request('/api/field/tasks/' + id(task) + '/confirmation', {
+        method: 'POST',
+        body: confirmation,
+      }),
     reviews: (signal) => request('/api/reviews', { signal }),
     review: (review, decision) =>
       request('/api/reviews/' + id(review) + '/decision', { method: 'POST', body: { decision } }),
@@ -91,6 +104,11 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
       request('/api/complaints/' + id(complaint) + '/escalations', {
         method: 'POST',
         body: { draft },
+      }),
+    confirmComplaint: (complaint, confirmation) =>
+      request('/api/complaints/' + id(complaint) + '/confirmation', {
+        method: 'POST',
+        body: confirmation,
       }),
     audit: (signal) => request('/api/admin/audit', { signal }),
     users: (signal) => request('/api/admin/users', { signal }),

@@ -82,7 +82,7 @@ Across all 34 assets the mean per-asset MAE was 4.211 kVA vs 7.636 kVA baseline 
 2. **0:45–1:45.** GET /api/ml/scenario/f12. Show 26 reports, multilingual groups Village A/T-04 and Village B/T-03; Village C/T-09/F-08 C-127 reads similarly but is separate. Duplicate stays a report; maintenance M-12 covers Village A only. FE-12 mentions a different transformer; do not infer outage or restoration. Request field confirmation and review communication draft.
 3. **1:45–2:30.** GET /api/ml/maintenance-priority; T-04 ranks first. GET /api/ml/anomalies/F-09: sudden load drop and unusual meter usage are inquiry signals, not proof of theft.
 4. **2:30–3:30.** POST /api/ml/what-if with `{"asset_id":"F-09","demand_pct":40}`. Observed baseline MEDIUM 1037.078 kVA -> scenario HIGH 1451.909 kVA. F-12 with `{"asset_id":"F-12","unavailable_assets":["T-04"]}` has capacity proxy 862.5 kVA, 462 connected consumers exposed, not confirmed interrupted. Show evidence, assumptions, missing data and approval.
-5. **3:30–4:00.** Show tests and decision boundaries. For merged judge demo replace Swagger with authenticated dashboard/AI route; full integration is blocked until team PRs are reviewed and merged.
+5. **3:30–4:00.** Show tests and decision boundaries. The merged judge demo uses the authenticated dashboard/AI route; live utility control and policy-governance fixtures remain out of scope.
 
 ## Deployment and troubleshooting
 

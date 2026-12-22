@@ -175,11 +175,14 @@ function ConsumerComplaints({ demo, profile }) {
     </>
   )
 }
-function SupportDetail({ record, records, demo }) {
+function SupportDetail({ record, records, demo, role, refresh }) {
   const [draft, setDraft] = useState(demo ? draftMessage : '')
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState('')
   const [error, setError] = useState('')
+  const [confirmationState, setConfirmationState] = useState('confirmed_outage')
+  const [confirmationSource, setConfirmationSource] = useState('')
+  const [confirmationEvidence, setConfirmationEvidence] = useState('')
   const candidates = records
     .filter((r) => r.id !== record.id)
     .map((other) => ({ other, ...groupingDecision(record, other) }))
@@ -198,6 +201,35 @@ function SupportDetail({ record, records, demo }) {
       }
       await api.escalate(record.id, draft)
       setOutcome('Server accepted the review request. Check the review queue for confirmation.')
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function confirm() {
+    if (!confirmationSource.trim() || !confirmationEvidence.trim()) {
+      setError('Provide an evidence reference and confirmation source.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setOutcome('')
+    try {
+      if (demo) {
+        setOutcome('Local draft only — no service state was confirmed.')
+        return
+      }
+      await api.confirmComplaint(record.id, {
+        state: confirmationState,
+        confirmation_source: confirmationSource.trim(),
+        evidence_refs: [confirmationEvidence.trim()],
+        evidence_verified: true,
+      })
+      setOutcome('Authorized evidence recorded. No public message was sent.')
+      setConfirmationSource('')
+      setConfirmationEvidence('')
+      refresh()
     } catch (e) {
       setError(e.message)
     } finally {
@@ -255,6 +287,31 @@ function SupportDetail({ record, records, demo }) {
             : 'No authorised outage or restoration confirmation supplied.'}
         </Notice>
       </Panel>
+      {['admin', 'manager', 'engineer'].includes(role) && (
+        <Panel title="Authorized service confirmation" subtitle="Requires verified evidence; never sends a public message">
+          <div className="form">
+            <label>
+              Confirmation state
+              <select value={confirmationState} onChange={(e) => setConfirmationState(e.target.value)}>
+                <option value="confirmed_outage">Confirmed outage</option>
+                <option value="confirmed_restoration">Confirmed restoration</option>
+                <option value="authorized_confirmed">Authorized service state</option>
+              </select>
+            </label>
+            <label>
+              Evidence reference
+              <input maxLength={160} value={confirmationEvidence} onChange={(e) => setConfirmationEvidence(e.target.value)} placeholder="FE-12 or an authorized evidence ID" />
+            </label>
+            <label>
+              Confirmation source
+              <input maxLength={300} value={confirmationSource} onChange={(e) => setConfirmationSource(e.target.value)} placeholder="Authorized field inspection or verified record" />
+            </label>
+            <button className="btn secondary" disabled={busy} onClick={confirm}>
+              {demo ? 'Prepare confirmation draft' : 'Record authorized confirmation'}
+            </button>
+          </div>
+        </Panel>
+      )}
       <Panel
         title="Related complaint evidence"
         subtitle="Review candidates only — nothing is merged automatically"
@@ -329,9 +386,9 @@ function SupportDetail({ record, records, demo }) {
 }
 export default function Complaints({ demo, role, profile }) {
   if (role === 'consumer') return <ConsumerComplaints demo={demo} profile={profile} />
-  return <SupportComplaints demo={demo} />
+  return <SupportComplaints demo={demo} role={role} />
 }
-function SupportComplaints({ demo }) {
+function SupportComplaints({ demo, role }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('All')
   const [selected, setSelected] = useState('C-101')
@@ -424,7 +481,7 @@ function SupportComplaints({ demo }) {
         </CollectionState>
       </Panel>
       {record ? (
-        <SupportDetail key={record.id} record={record} records={state.items} demo={demo} />
+        <SupportDetail key={record.id} record={record} records={state.items} demo={demo} role={role} refresh={state.refresh} />
       ) : (
         !state.loading &&
         !state.error && <Empty icon={SearchIcon} title="Select a complaint to review" />

@@ -1,10 +1,13 @@
 from __future__ import annotations
+import hmac
 import os
+import secrets
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
-from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, field_validator
 from .agents import CoordinatorAgent
 from .data_factory import create_data_service
-from .operations import AuthService, OperationsStore, SESSION_COOKIE, draft_is_safe, role_to_ai
+from .operations import AuthService, CSRF_COOKIE, OperationsStore, SESSION_COOKIE, draft_is_safe, role_to_ai
 from .retrieval import Chunk, DocumentStore, IngestionError
 from .tools import RestrictedToolRegistry
 
@@ -48,6 +51,21 @@ class ReviewDecision(BaseModel):
     decision: str = Field(pattern=r"^(request_evidence|approve_review|reject_review)$")
 
 
+class EvidenceConfirmation(BaseModel):
+    state: str = Field(pattern=r"^(authorized_confirmed|confirmed_outage|confirmed_restoration)$")
+    confirmation_source: str = Field(min_length=3, max_length=300)
+    evidence_refs: list[str] = Field(min_length=1, max_length=12)
+    evidence_verified: bool = False
+
+    @field_validator("evidence_refs")
+    @classmethod
+    def nonempty_evidence_refs(cls, values):
+        cleaned = [str(value).strip() for value in values]
+        if not cleaned or any(not value or len(value) > 160 for value in cleaned):
+            raise ValueError("evidence_refs must contain non-empty identifiers")
+        return cleaned
+
+
 def create_app() -> FastAPI:
     store = DocumentStore(max_bytes=int(os.getenv("GRID_SENSE_MAX_UPLOAD_MB", "10")) * 1024 * 1024)
     store.add(Chunk("OPS-001", "Feeder and transformer map", "2026.1", "2026-01-15", "row 12", "F-12 serves Village A/T-04 and Village B/T-03; Village C/T-09 is on F-08.", "mapping"))
@@ -63,6 +81,21 @@ def create_app() -> FastAPI:
     app = FastAPI(title="GridSense AI Assistant", version="0.1.0")
     app.state.store, app.state.coordinator = store, coordinator
     app.state.auth, app.state.operations = auth, operations
+
+    @app.middleware("http")
+    async def csrf_protect(request: Request, call_next):
+        # Cookie-authenticated state-changing requests must prove that the
+        # caller could read the non-HttpOnly CSRF cookie. Bearer clients are
+        # not exposed to browser cookie CSRF and do not need this header.
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.url.path != "/api/auth/login":
+            session_token = request.cookies.get(SESSION_COOKIE)
+            authorization = request.headers.get("authorization", "")
+            if session_token and not authorization.lower().startswith("bearer "):
+                expected = request.cookies.get(CSRF_COOKIE, "")
+                supplied = request.headers.get("x-csrf-token", "")
+                if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+                    return JSONResponse(status_code=403, content={"detail": "CSRF token required"})
+        return await call_next(request)
 
     def current_user(request: Request) -> dict:
         token = request.cookies.get(SESSION_COOKIE)
@@ -87,21 +120,31 @@ def create_app() -> FastAPI:
     def ml_authorize(request: Request):
         # Synthetic ML is decision support.  It is readable by authenticated
         # staff, but never by an unauthenticated standalone caller when mounted.
-        return authorized(request, "admin", "manager", "engineer", "technician", "support")
+        return authorized(request, "admin", "manager", "engineer")
 
     @app.get("/health")
     def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "data_service": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session"}
 
     @app.post("/api/auth/login")
-    def login(request: LoginRequest, response: Response):
-        user = auth.authenticate(request.username, request.password)
+    def login(payload: LoginRequest, response: Response, http_request: Request):
+        client_key = http_request.client.host if http_request.client else "unknown"
+        if auth.rate_limited(payload.username, client_key):
+            audit({"id": "anonymous", "role": "unknown"}, "auth.login", "throttled")
+            raise HTTPException(status_code=429, detail="Too many failed login attempts; try again later")
+        user = auth.authenticate(payload.username, payload.password)
         if not user:
+            auth.record_failure(payload.username, client_key)
+            audit({"id": "anonymous", "role": "unknown"}, "auth.login", "failure")
             raise HTTPException(status_code=401, detail="Invalid credentials")
+        auth.record_success(payload.username, client_key)
         token, expires = auth.create_session(user)
+        csrf = secrets.token_urlsafe(24)
         response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
+        response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
         audit(user, "auth.login", "success")
         profile = auth.profile(user)
         profile["session_expires_at"] = expires.isoformat()
+        profile["csrf_required"] = True
         return profile
 
     @app.post("/api/auth/logout", status_code=204)
@@ -112,6 +155,7 @@ def create_app() -> FastAPI:
             audit(user, "auth.logout", "success")
         auth.revoke(token)
         response.delete_cookie(SESSION_COOKIE, path="/")
+        response.delete_cookie(CSRF_COOKIE, path="/")
 
     @app.get("/api/auth/me")
     def me(request: Request):
@@ -119,12 +163,12 @@ def create_app() -> FastAPI:
 
     @app.get("/api/network/assets")
     def network_assets(request: Request):
-        authorized(request, "admin", "manager", "engineer", "technician", "support")
+        authorized(request, "admin", "manager", "engineer")
         return {"items": operations.network_assets(), "simulated": True, "verification": "unverified"}
 
     @app.get("/api/complaints")
     def complaints(request: Request, q: str = ""):
-        user = authorized(request, "admin", "manager", "engineer", "support")
+        user = authorized(request, "admin", "manager", "support")
         rows = operations.list_complaints(q)
         audit(user, "complaints.search", "success", details={"query_present": bool(q)})
         return {"items": rows, "count": len(rows), "query": q, "pii": "masked"}
@@ -135,9 +179,19 @@ def create_app() -> FastAPI:
         rows = operations.list_complaints(owner_id=user["id"] if user["role"] == "consumer" else None)
         return {"items": rows, "count": len(rows), "pii": "masked"}
 
+    @app.get("/api/complaints/{complaint_id}")
+    def complaint_detail(complaint_id: str, request: Request):
+        user = current_user(request)
+        complaint = operations.get_complaint(complaint_id)
+        if not complaint:
+            raise HTTPException(status_code=404, detail="Complaint not found")
+        if user["role"] == "consumer" and complaint_id not in {item["id"] for item in operations.list_complaints(owner_id=user["id"])}:
+            raise HTTPException(status_code=403, detail="Complaint is not owned by this consumer")
+        return complaint
+
     @app.post("/api/complaints")
     def create_complaint(payload: ComplaintCreate, request: Request):
-        user = authorized(request, "admin", "manager", "support", "consumer")
+        user = authorized(request, "consumer")
         created = operations.create_complaint(user, payload.model_dump())
         audit(user, "complaint.create", "success", created["id"])
         return {**created, "sent": False, "public_message_sent": False}
@@ -153,6 +207,17 @@ def create_app() -> FastAPI:
         audit(user, "complaint.escalation_draft", "success", complaint_id, {"safety_flags": flags})
         return {"review": review, "draft": masked, "sent": False, "public_message_sent": False, "safety_flags": flags}
 
+    @app.post("/api/complaints/{complaint_id}/confirmation")
+    def complaint_confirmation(complaint_id: str, payload: EvidenceConfirmation, request: Request):
+        user = authorized(request, "admin", "manager", "engineer")
+        if not payload.evidence_verified:
+            raise HTTPException(status_code=422, detail="Authorised evidence verification is required")
+        updated = operations.confirm_complaint(complaint_id, user, payload.state, payload.confirmation_source, payload.evidence_refs)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Complaint not found")
+        audit(user, "complaint.confirmation", "success", complaint_id, {"state": payload.state, "evidence_refs": payload.evidence_refs})
+        return {"complaint": updated, "verification": "authorized_confirmed", "operational_action_performed": False, "public_message_sent": False}
+
     @app.get("/api/field/tasks")
     def field_tasks(request: Request):
         authorized(request, "admin", "manager", "engineer")
@@ -163,6 +228,12 @@ def create_app() -> FastAPI:
         user = authorized(request, "admin", "manager", "engineer", "technician")
         rows = operations.list_tasks(user["id"] if user["role"] == "technician" else None)
         return {"items": rows, "count": len(rows), "dispatch_requested": False}
+
+    @app.get("/api/field/tasks/priority")
+    def priority_tasks(request: Request):
+        authorized(request, "admin", "manager", "engineer")
+        rows = operations.priority_tasks()
+        return {"items": rows, "count": len(rows), "ranking_basis": ["critical_service", "urgency", "verified_interruption_duration", "priority_score"], "dispatch_requested": False, "crew_assigned": False}
 
     @app.post("/api/field/tasks/{task_id}/notes")
     def field_note(task_id: str, payload: FieldNote, request: Request):
@@ -187,6 +258,17 @@ def create_app() -> FastAPI:
         updated = operations.update_task_status(task_id, user, payload.status)
         audit(user, "field.status.observation", "success", task_id, {"status": payload.status})
         return {"task": updated, "verification": "observation", "confirmation": False, "restoration_confirmed": False, "dispatch_requested": False}
+
+    @app.post("/api/field/tasks/{task_id}/confirmation")
+    def field_confirmation(task_id: str, payload: EvidenceConfirmation, request: Request):
+        user = authorized(request, "admin", "manager", "engineer")
+        if not payload.evidence_verified:
+            raise HTTPException(status_code=422, detail="Authorised evidence verification is required")
+        updated = operations.confirm_task(task_id, user, payload.state, payload.confirmation_source, payload.evidence_refs)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Field task not found")
+        audit(user, "field.confirmation", "success", task_id, {"state": payload.state, "evidence_refs": payload.evidence_refs})
+        return {"task": updated, "verification": "authorized_confirmed", "confirmation": True, "operational_action_performed": False, "restoration_confirmed": payload.state == "confirmed_restoration", "dispatch_requested": False}
 
     @app.get("/api/reviews")
     def reviews(request: Request):
@@ -217,12 +299,12 @@ def create_app() -> FastAPI:
 
     @app.post("/api/chat")
     def chat(request: ChatRequest, http_request: Request):
-        user = current_user(http_request)
+        user = authorized(http_request, "admin", "manager", "engineer", "support")
         return coordinator.run(request.question, role_to_ai(user["role"]))
 
     @app.post("/api/retrieval/search")
     def search(request: SearchRequest, http_request: Request):
-        authorized(http_request, "admin", "manager", "engineer", "technician", "support", "consumer")
+        authorized(http_request, "admin", "manager", "engineer", "support")
         return store.search(request.query, request.top_k)
 
     @app.post("/api/documents/upload")
