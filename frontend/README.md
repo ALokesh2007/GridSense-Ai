@@ -1,55 +1,39 @@
 # GridSense AI frontend
 
-React + Vite control-room workspace for the PS03 electricity distribution scenario.
+The default page at `/` is the React/TypeScript frontend supplied in `C:/Users/Admin/Downloads/code/`. Its original files are copied to `src/supplied/` and images to `public/`; the source folder in Downloads is unchanged. The Kinetiq plant, power sector, role dashboards and editable workspace remain **visual/sample data**, not authenticated utility records.
 
-## Run locally
+The supplied page now contains an **F-12 evidence desk**. Sign in there with an existing manager/admin demo account and run the combined case. It calls the real FastAPI `/api/chat` endpoint and displays the central RAG citations, network forecast, complaint groups, field conflict and coordinator review. The top strip links to that desk and to `/connected.html`.
 
-Requirements: Node.js 18+ (tested on Node 24), npm.
+`/connected.html` is the authenticated GridSense operations app. It includes the full case center, chatbot, retrieval/document upload, role dashboards, forecasts, complaint workflow, field evidence and review queue. Its server session and CSRF handling enforce access. The backend and ML data remain local synthetic fixtures; no switching, dispatch or public message is automatic.
 
-```sh
+## Run
+
+From the repository root:
+
+```powershell
+python -m pip install -r requirements.txt
+./start-backend.ps1
+```
+
+In another terminal:
+
+```powershell
 cd frontend
 npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. The app opens in **synthetic demonstration** mode. Use the **Demo role** selector to review all six workspaces. Demo complaint, approval, escalation and field-note actions prepare local drafts only; they do not claim a server wrote a record. The consumer's example history is restricted to one synthetic account.
+Open `http://127.0.0.1:5173/` for the supplied frontend, or `http://127.0.0.1:5173/connected.html` for the authenticated workspace. The local demo usernames are `admin`, `manager`, `engineer`, `technician`, `support`, `consumer`; password is `grid-sense-local`. Use `manager` to demonstrate all three agents. Keep these demo credentials on a local machine only. Vite proxies `/api` to `http://127.0.0.1:8002` by default; override `GRIDSENSE_API_TARGET` for a different local backend.
 
-### Connect the actual AI/RAG service
+## Verify
 
-The current integration branch contains the AI/RAG service and ML/data service. For an isolated AI-only checkout, use:
-
-```sh
-# from repository root, if you specifically need the isolated AI branch
-git fetch --all
-git worktree add --detach ../gridsense-ai-service origin/feature/ai-rag-agents
-cd ../gridsense-ai-service
-python -m pip install -r requirements.txt
-python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
-```
-
-In another terminal run the frontend. Vite proxies `/api` and `/health` to `http://127.0.0.1:8000`. Override `GRIDSENSE_API_TARGET` in frontend/.env for development. Production hosting must configure its own same-origin reverse proxy; `VITE_API_BASE` optionally supports a known trusted API base with appropriate CORS and session configuration. Do not set secrets in Vite variables.
-
-Use a staff demo role and open **AI evidence assistant**. The chat, source search and supported document upload call the actual endpoints; unavailable endpoints show errors, not simulated answers. Only synthetic data should be used in the AI demo (its request role is not an authenticated identity). Connected mode uses the backend's local session cookie and server-enforced role permissions.
-
-**Connected mode**: the sign-in screen calls the operations contracts. The app takes the role from a successful `GET /api/auth/me` response, disables the demo selector, and requests authorised records. The backend remains a local synthetic demo: server RBAC, opaque HttpOnly sessions, masked PII, audit records and draft-only operational actions are implemented, but this is not a live utility control system.
-
-## Checks
-
-```sh
-npm ci
+```powershell
+npm run typecheck:supplied
 npm run lint
 npm test
 npm run build
+python -u tests/supplied_smoke.py
+python -u tests/connected_smoke.py
 ```
 
-Optional Chromium smoke test (with Vite and AI backend running in separate terminals):
-
-```sh
-python -m pip install playwright
-# Supply the installed browser binary; e.g. /usr/bin/chromium on Linux.
-CHROMIUM_PATH=/usr/bin/chromium python tests/smoke.py
-```
-
-The smoke test performs synthetic chat, retrieval and one synthetic upload against the AI service. Operations authentication and ticket behavior are covered by backend `TestClient` tests. Set `GRIDSENSE_FRONTEND_URL` and `GRIDSENSE_SMOKE_REPORT` as needed. Screenshots are generated outside the repository.
-
-See [frontend branch notes](../docs/agent-notes/frontend-dashboards.md) for the exact base, contracts, integration blockers, test results and handoff.
+The browser scripts need Playwright and an installed Microsoft Edge browser. See [exact frontend integration notes](../docs/agent-notes/supplied-frontend-integration.md) for the two entry points, source mapping and limitations. Backend/RAG setup, optional Gemini key and no-key operation are in [AI agent notes](../docs/agent-notes/ai-rag-agents.md).

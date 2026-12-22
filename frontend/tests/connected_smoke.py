@@ -17,7 +17,7 @@ with sync_playwright() as p:
         ('manager','Review queue','Authorised review queue'),
         ('consumer','Complaints','My complaints'),
     ]:
-        page.goto('http://127.0.0.1:5173/')
+        page.goto('http://127.0.0.1:5173/connected.html')
         page.get_by_label('Username', exact=True).fill(role)
         page.get_by_label('Password', exact=True).fill('grid-sense-local')
         page.get_by_role('button',name='Sign in',exact=True).click()

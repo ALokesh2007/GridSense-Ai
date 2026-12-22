@@ -1,3 +1,5 @@
 # GridSense-Ai
 
-The AI/RAG backend lives in `backend/`. Run `python -m pip install -r requirements.txt` and `uvicorn backend.app.main:app --reload` for the no-key local demo. See `backend/README.md` and `docs/agent-notes/ai-rag-agents.md` for API contracts, safety limits, provider setup, and verified tests.
+The supplied React frontend is at `http://127.0.0.1:5173/`; its authenticated F-12 evidence desk calls the local three-agent backend. The full signed-in GridSense workspace is at `http://127.0.0.1:5173/connected.html`.
+
+Run `python -m pip install -r requirements.txt` and `./start-backend.ps1` from the root, then `cd frontend; npm ci; npm run dev` in another terminal. No API key is needed. The AI/RAG backend lives in `backend/`. See `frontend/README.md`, `backend/README.md`, and `docs/agent-notes/ai-rag-agents.md` for contracts, safety limits and provider setup.
