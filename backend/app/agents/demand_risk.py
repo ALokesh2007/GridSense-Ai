@@ -32,6 +32,7 @@ class DemandNetworkAgent:
                 {'asset_id': 'workbook:' + asset_id, 'workbook_forecast': forecast, 'weather_forecast': weather,
                  'peak_24h_pct': forecasts[0]['peak_utilization_pct'] if forecasts else None,
                  'forecast_origin': forecast['as_of'] if forecast else None,
+                 'dataset_name': forecast['dataset_name'] if forecast else None,
                  'forecast_horizons': [{
                      'horizon': row['horizon'], 'peak_load': row['predicted_peak_kw'], 'unit': 'kW',
                      'utilization_pct': row['peak_utilization_pct'], 'peak_at': row['peak_date'],
@@ -84,6 +85,7 @@ class DemandNetworkAgent:
             {'asset_id': feeder, 'peak_24h_pct': first.get('load_pct'), 'typical_peak_pct': first.get('typical_peak_pct'),
              'peak_at': first.get('peak_at'), 'uncertainty_pct': first.get('uncertainty_pct'),
              'forecast_origin': first.get('forecast_origin'), 'forecast_horizons': horizon_summary,
+             'dataset_name': 'PS03 scripted sample',
              'forecast_source': first.get('source'), 'model_method': first.get('method'),
              'capacity_source': (capacity.get('verified_data') or {}).get('source'),
              'connected_consumers': (capacity.get('verified_data') or {}).get('connected_consumers'),

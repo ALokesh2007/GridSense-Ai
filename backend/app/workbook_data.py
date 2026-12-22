@@ -240,7 +240,9 @@ class WorkbookData:
                     items.append({'area': area, 'feeders': sum(asset['kind']=='feeder' for asset in assets),
                                   'transformers': sum(asset['kind']=='transformer' for asset in assets), 'services': services,
                                   'mapping_conflicts': conflicts, 'historical_complaints': reports, 'reported_overload_alerts': alerts, 'assets': assets})
-                return {'items': items, 'active': True, 'synthetic': True, 'source': self.report()['source']}
+                report = self.report()
+                return {'items': items, 'active': True, 'synthetic': True, 'source': report['source'],
+                        'hourly_readings': report['hourly_readings'], 'history_end': report['history_end']}
 
     def forecast(self, asset_id):
         """Predict daily peak kW from workbook history with a temporal holdout."""
@@ -293,6 +295,7 @@ class WorkbookData:
                 'holdout_mae_kw':round(float(np.mean(errors)),2),'recent_average_mae_kw':round(float(np.mean(np.abs(y[-holdout:]-baseline))),2),
                 'uncertainty':'Bounds use the 90th percentile of absolute holdout errors; future coverage is not guaranteed.',
                 'source': f'workbook:{report["sha256"][:12]}:loads:{asset_id}',
+                'dataset_name': report['source'],
                 'horizons': horizons,
                 'values':values,'synthetic':True,'historical_simulation':True,'approval_required':True,
                 'limitations':['Forecast starts after the workbook history, not the current date.','Transformer overload requires power factor and verified ratings.','No live weather or network state is connected.']}

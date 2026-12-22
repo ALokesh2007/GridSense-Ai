@@ -5,7 +5,7 @@ import PowerNetwork from './PowerNetwork'
 import PowerAnalytics from './PowerAnalytics'
 import EnergyFlows from './EnergyFlows'
 import ConnectedCase from './ConnectedCase'
-import AdminForecastChat from './AdminForecastChat'
+import AdminForecastChat, { type ForecastDataset } from './AdminForecastChat'
 import ServiceDesk from './ServiceDesk'
 import Management, { directories } from './Management'
 import type { Entry, Log } from './ManagementData'
@@ -34,7 +34,7 @@ const csrfToken = () => decodeURIComponent(document.cookie.split('; ').find(part
 async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
   headers.set('Accept', 'application/json')
-  if (options.body) headers.set('Content-Type', 'application/json')
+  if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   if (options.method && options.method !== 'GET' && path !== '/api/auth/login') headers.set('X-CSRF-Token', csrfToken())
   const response = await fetch(path, { ...options, headers, credentials: 'include' })
   if (!response.ok) {
@@ -42,6 +42,13 @@ async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new Error(body.detail || `Backend returned ${response.status}`)
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
+}
+
+const loadForecastDataset = (signal: AbortSignal) => apiJson<ForecastDataset>('/api/datasets/workbook/areas', { signal })
+async function importForecastWorkbook(file: File) {
+  const body = new FormData()
+  body.append('file', file)
+  await apiJson('/api/datasets/workbook', { method: 'POST', body })
 }
 
 const paths = {
@@ -480,7 +487,7 @@ export default function App() {
         </div>
       </header>
       {showAdminTools && <div className="p-3 sm:p-4">
-        <AdminForecastChat key={session.id} ask={(question, signal) => apiJson('/api/chat', {
+        <AdminForecastChat key={session.id} loadDataset={loadForecastDataset} importWorkbook={importForecastWorkbook} ask={(question, signal) => apiJson('/api/chat', {
           method: 'POST', body: JSON.stringify({ question }), signal,
         })}/>
       </div>}

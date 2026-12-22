@@ -1,6 +1,7 @@
 """Optional cloud explanations behind an ordered provider fallback."""
 from __future__ import annotations
 from dataclasses import dataclass
+from datetime import datetime
 import json
 import math
 import os
@@ -30,7 +31,14 @@ class Explanation:
     text: str
 
 
-def explanation_facts(network, field, review_required):
+def _forecast_period(value):
+    if not value:
+        return None
+    date = datetime.fromisoformat(value)
+    return date.strftime('%d %b %Y, %H:%M IST' if 'T' in value else '%d %b %Y')
+
+
+def explanation_facts(network, field, review_required, question=''):
     """Allowlist aggregate findings rather than forwarding user or source text."""
     network = network or {}
     field = field or {}
@@ -53,6 +61,26 @@ def explanation_facts(network, field, review_required):
         facts['forecast_risk'] = risk
     if field.get('field_asset_conflict') is True:
         facts['field_asset_mapping_conflict'] = True
+    forecast_rows = network.get('forecast_horizons') or []
+    if forecast_rows:
+        horizons = {'24h': r'\b24[- ]*(?:h(?:ours?|rs?)?)\b|\btomorrow\b',
+                    '7d': r'\b7[- ]*d(?:ays?)?\b|\bweek\b',
+                    '30d': r'\b30[- ]*d(?:ays?)?\b|\bmonth\b'}
+        focus = {'peak timing': r'\b(?:peak|when|hour|timing)\b',
+                 'overload alerts': r'\b(?:risks?|overloads?|alerts?|breach)\b',
+                 'forecast method and data': r'\b(?:why|how|model|source|dataset|method)\b',
+                 'forecast comparison': r'\b(?:compare|change|difference|highest)\b'}
+        facts['forecast_question'] = {
+            'requested_horizons': [label for label, pattern in horizons.items() if re.search(pattern, question, re.I)],
+            'topics': [label for label, pattern in focus.items() if re.search(pattern, question, re.I)],
+        }
+        facts['forecast_dataset'] = 'imported workbook' if network.get('workbook_forecast') else 'scripted PS03 sample'
+        facts['forecast_origin'] = _forecast_period(network.get('forecast_origin'))
+        facts['forecast_windows'] = [{
+            'horizon': row['horizon'], 'peak_load': row['peak_load'], 'unit': row['unit'],
+            'percent_of_rated_capacity': row['utilization_pct'], 'peak_period': _forecast_period(row['peak_at']),
+            'risk': row['risk'], 'first_expected_at_or_above_limit': _forecast_period(row['first_expected_overload']),
+        } for row in forecast_rows]
     if facts:
         facts['staff_review_required'] = bool(review_required)
     return facts
@@ -82,7 +110,9 @@ class OptionalProvider:
             'Explain these aggregate synthetic utility demo findings in up to three plain-English sentences. '
             'Use only the supplied JSON values. Forecasts are estimates and reports are unverified unless stated. '
             'Do not suggest actions, claim an outage or restoration, invent citations, or add new facts. '
-            'Write one paragraph. Findings: ' + json.dumps(facts, allow_nan=False)
+            'When forecast_question is supplied, answer the requested topics and prioritize the requested horizons. '
+            'A daily workbook peak specifies a date only. Unverified units mean the load and rating cannot be compared. '
+            'Use month names for dates. Write one paragraph. Findings: ' + json.dumps(facts, allow_nan=False)
         )
         failures = []
         for client in (self, *self.fallbacks):

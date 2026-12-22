@@ -2,7 +2,7 @@
 
 The Kinetiq React/TypeScript frontend is at `http://127.0.0.1:5173/`. Open **Service desk** to use the authenticated complaint workflow and workbook forecasts. The F-12 evidence desk uses the same local FastAPI backend.
 
-The [admin dashboard](http://127.0.0.1:5173/#admin) includes the A1 load forecast chatbot. Ask about an asset such as `F-12` or `workbook:F-01` to see its 24-hour, 7-day, and 30-day peak load, expected peak period, risk classification, and the first projected threshold crossing. Workbook forecasts report peak days, and transformer capacity risk requires comparable load and rating units.
+The [admin dashboard](http://127.0.0.1:5173/#admin) includes the A1 load forecast chatbot. The chatbot defaults to the imported electricity workbook. Pick an asset from the register or import a replacement workbook on the dashboard. A1 computes 24-hour, 7-day, and 30-day forecasts and cites the data used. The response names the cloud provider or identifies the local fallback. Select **PS03 scripted sample** to run the F-12 demonstration. Workbook forecasts report peak days, and transformer capacity risk requires comparable load and rating units.
 
 See the [SQLite schema and verification guide](docs/agent-notes/sqlite-schema.md) for the database files, table definitions, and integrity checks.
 

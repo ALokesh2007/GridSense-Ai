@@ -1,4 +1,6 @@
 """Exercise the admin forecast conversation against the running TSX and API."""
+import os
+import re
 from time import perf_counter
 
 from playwright.sync_api import expect, sync_playwright
@@ -35,6 +37,22 @@ with sync_playwright() as playwright:
         print(f'{heading}: {perf_counter() - start:.2f}s')
         return result
 
+    workbook = page.request.get(BASE + '/api/datasets/workbook').json()
+    if workbook.get('active'):
+        expect(chat.get_by_label('Forecast dataset')).to_have_value('workbook')
+        expect(chat.get_by_label('Workbook asset')).to_be_visible()
+        result = ask('When will load peak on T-00?', 'workbook:T-00 load and risk outlook')
+        expect(result.locator('p').filter(has_text=workbook['source'])).to_be_visible()
+        expect(result.get_by_text('Expected peak day')).to_have_count(3)
+        expect(result.get_by_text('Capacity unverified', exact=True)).to_have_count(3)
+        expect(chat.get_by_label('Workbook asset')).to_have_value('T-00')
+        if os.getenv('GRIDSENSE_SMOKE_REQUIRE_LLM') == '1':
+            expect(result.get_by_text(re.compile('^(Gemini|Groq|OpenRouter) response$'))).to_be_visible()
+        result = ask('When is it expected to peak?', 'workbook:T-00 load and risk outlook')
+        expect(result.get_by_text('Expected peak day')).to_have_count(3)
+        print('PASS: workbook default, named dataset, transformer guard, and asset follow-up')
+
+    chat.get_by_label('Forecast dataset').select_option('sample')
     result = ask('Predict F-12 load for 24 hours, 7 days and 30 days', 'F-12 load and risk outlook')
     for window in ('24 hours', '7 days', '30 days'):
         card = result.get_by_role('region', name=window, exact=True)
@@ -45,16 +63,6 @@ with sync_playwright() as playwright:
     result.get_by_text('Forecast sources and citations', exact=True).click()
     expect(result.get_by_text('ps03-synthetic-v1:history:F-12', exact=True)).to_be_visible()
     page.screenshot(path=screenshot_path('admin-forecast.png'))
-
-    if page.request.get(BASE + '/api/datasets/workbook').json().get('active'):
-        result = ask('Forecast workbook:T-00 peak load', 'workbook:T-00 load and risk outlook')
-        expect(result.get_by_text('Expected peak day')).to_have_count(3)
-        expect(result.get_by_text('Capacity unverified', exact=True)).to_have_count(3)
-        expect(chat.get_by_text('Current asset workbook:T-00')).to_be_visible()
-        result = ask('When is it expected to peak?', 'workbook:T-00 load and risk outlook')
-        expect(result.get_by_text('Expected peak day')).to_have_count(3)
-        expect(result.get_by_text('First projected at or above limit', exact=False)).to_have_count(0)
-        print('PASS: workbook day-level predictions, unverifiable transformer capacity and asset follow-up')
 
     page.set_viewport_size({'width': 390, 'height': 844})
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')

@@ -11,7 +11,7 @@ from PIL import Image
 from backend.app.workbook_data import WorkbookData
 
 
-def sample_workbook():
+def sample_workbook(feeder_load_increase=0):
     tables = {
         'feeders': [['feeder_id','city','rated_capacity_kw'],['F-01','City_01',100]],
         'transformers': [['transformer_id','feeder_id','city','rated_capacity_kva'],['T-00','F-01','City_01',60]],
@@ -22,7 +22,7 @@ def sample_workbook():
     }
     for index in range(80*24):
         at=(datetime(2025,1,1)+timedelta(hours=index)).isoformat(sep=' ')
-        tables['feeder_load_hourly_2025'].append([at,'F-01','City_01',50+index%24,100,50+index%24])
+        tables['feeder_load_hourly_2025'].append([at,'F-01','City_01',50+index%24+feeder_load_increase,100,50+index%24+feeder_load_increase])
         tables['transformer_load_hourly_2025'].append([at,'T-00','F-01','City_01',30+index%24,60,90])
     output=io.BytesIO()
     with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as archive:
@@ -101,6 +101,51 @@ def intake(client,location='Locality A'):
 
 def decision(client,case,action,**kwargs):
     return client.post(f'/api/service-desk/{case["id"]}/decision',json={'version':case['journey']['version'],'action':action,**kwargs})
+
+
+def test_a1_uses_replaced_workbook_and_provides_its_forecast_to_gemini(host, monkeypatch):
+    from backend.app.provider import OptionalProvider
+
+    model = OptionalProvider(provider='gemini', api_key='test-key')
+    trace = []
+
+    def generate(prompt):
+        trace.append(json.loads(prompt.split('Findings: ', 1)[1]))
+        return 'The estimated peak comes from the imported workbook.'
+
+    monkeypatch.setattr(model, 'generate', generate)
+    host.state.rag_engine.provider = model
+    admin = session(host, 'admin')
+    question = {'question': 'Forecast for workbook:F-01. When will load peak in 7 days? DemoConsumerName'}
+
+    def request_forecast():
+        response = admin.post('/api/chat', json=question)
+        assert response.status_code == 200
+        result = response.json()
+        assert result['route'] == ['demand_network']
+        assert result['provider_explanation']['provider'] == 'gemini'
+        assert any(source['source_id'].startswith('workbook:') for source in result['evidence'])
+        return result['agent_results'][0]['handoff']
+
+    before = request_forecast()
+    assert before['forecast_horizons'][0]['peak_load'] == 73
+    assert before['forecast_horizons'][0]['risk'] == 'LOW'
+    upload = admin.post('/api/datasets/workbook', files={
+        'file': ('changed-load.xlsx', sample_workbook(feeder_load_increase=40)),
+    })
+    assert upload.status_code == 200
+    after = request_forecast()
+    assert after['dataset_name'] == 'changed-load.xlsx'
+    for original, replacement in zip(before['forecast_horizons'], after['forecast_horizons']):
+        assert replacement['source'] != original['source']
+        assert replacement['peak_load'] == 113
+        assert replacement['risk'] == 'HIGH'
+        assert replacement['first_expected_overload']
+
+    assert trace[-1]['forecast_dataset'] == 'imported workbook'
+    assert trace[-1]['forecast_question']['requested_horizons'] == ['7d']
+    assert [row['peak_load'] for row in trace[-1]['forecast_windows']] == [113, 113, 113]
+    assert 'DemoConsumerName' not in str(trace)
 
 
 def test_complete_customer_engineer_admin_technician_photo_draft_journey(host):

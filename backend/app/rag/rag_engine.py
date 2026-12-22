@@ -179,7 +179,7 @@ class RAGEngine:
         explanation = None
         if self.provider.enabled and not unsafe and not retrieval.get('prompt_injection_sources'):
             try:
-                explanation = self.provider.explain(explanation_facts(network, field_result, review))
+                explanation = self.provider.explain(explanation_facts(network, field_result, review, question))
             except RuntimeError as exc:
                 provider_error = str(exc)
         emit('rag.validated', 'central_rag', 'staff_review', {'review_required': review, 'conflicts': conflicts, 'review_reasons': (case_brief or {}).get('review_reasons', [])})
