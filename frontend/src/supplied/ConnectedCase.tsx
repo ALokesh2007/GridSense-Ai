@@ -89,7 +89,7 @@ export default function ConnectedCase() {
         <h2 className="mt-4 font-display text-[clamp(2rem,4vw,3.4rem)] leading-none tracking-[-.055em]">F-12 evidence desk</h2>
         <p className="mt-3 max-w-[700px] text-sm text-muted">The coordinator retrieves five policy kinds, hands network evidence to the complaint agent, reconciles field conflicts and returns draft actions. This section uses the real GridSense backend.</p>
       </div>
-      <a href="/connected.html" className="inline-flex min-h-11 items-center rounded-full bg-sector-charcoal px-5 text-sm font-extrabold text-white">Open full GridSense workspace →</a>
+      <a href="#service-desk" className="inline-flex min-h-11 items-center rounded-full bg-sector-charcoal px-5 text-sm font-extrabold text-white">Open the service desk</a>
     </div>
     {checking ? <p role="status" className="mt-6 text-sm text-muted">Checking server session…</p> : !session ? <form onSubmit={login} className="mt-6 flex flex-wrap items-end gap-3 rounded-2xl bg-sector-ivory p-4">
       <label className="grid gap-1 text-sm font-bold">Demo username<input className="min-h-11 rounded-xl border border-sector-charcoal/20 bg-white px-3" value={username} onChange={event => setUsername(event.target.value)} autoComplete="username" required /></label>
@@ -104,7 +104,6 @@ export default function ConnectedCase() {
       <article className="rounded-2xl bg-[#fff0c7] p-5"><span className="text-xs font-extrabold uppercase tracking-widest">Coordinator review</span><p className="mt-3 font-display text-3xl">{current.staff_review_required ? 'Staff review' : 'Verify evidence'}</p><p className="mt-2 text-sm">{current.field.evidence_id} inspected {current.field.inspected_asset_id}; {current.field.asset_conflict ? 'asset mapping conflicts' : 'mapping needs review'}. Maintenance gaps: {current.maintenance.coverage_gaps.join(', ') || 'none identified'}.</p></article>
       <div className="rounded-2xl bg-sector-ivory p-5 lg:col-span-2"><h3 className="font-display text-xl">Evidence and handoffs</h3><p className="mt-2 text-sm">{result?.handoff_trace.map(step => `${step.from.replaceAll('_', ' ')} → ${step.to.replaceAll('_', ' ')}`).join(' · ')}</p><ul className="mt-3 grid gap-1 text-xs sm:grid-cols-2">{result?.evidence.filter(source => ['mapping','operating-limit','escalation','outage-procedure','communication'].includes(source.kind)).map(source => <li key={source.source_id} className="rounded-lg bg-white p-2">{source.source_id} · v{source.version} · {source.effective_date} · {source.page_or_row || 'page unknown'}</li>)}</ul></div>
       <div className="rounded-2xl bg-sector-ivory p-5"><h3 className="font-display text-xl">Draft next step</h3><p className="mt-2 text-sm">{current.recommended_actions[0]?.draft || 'Staff review required.'}</p><p className="mt-3 text-xs font-bold">No equipment operation, crew dispatch or public message. Consumer text remains a draft.</p></div>
-      <a href="/connected.html" className="text-sm font-extrabold underline lg:col-span-3">Open the chatbot for full citations, Telugu draft and all agent tools →</a>
     </div>}
   </section></>
 }

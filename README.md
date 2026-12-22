@@ -1,6 +1,6 @@
 # GridSense-Ai
 
-The supplied React frontend is at `http://127.0.0.1:5173/`; its authenticated F-12 evidence desk calls the local three-agent backend. The full signed-in GridSense workspace is at `http://127.0.0.1:5173/connected.html`.
+The Kinetiq React/TypeScript frontend is at `http://127.0.0.1:5173/`. Open **Service desk** to use the authenticated complaint workflow and workbook forecasts. The F-12 evidence desk uses the same local FastAPI backend.
 
 Run `python -m pip install -r requirements-embeddings.txt`, copy `.env.example` to `.env`, and run `./start-backend.ps1` from the root. Then run `cd frontend; npm ci; npm run dev` in another terminal. The local multilingual embedding model downloads once; no API key is needed. The AI/RAG backend lives in `backend/`. See `frontend/README.md`, `backend/README.md`, and `docs/agent-notes/ai-rag-agents.md` for contracts, safety limits and provider setup.
 

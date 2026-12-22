@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-base = os.getenv("GRIDSENSE_FRONTEND_URL", "http://127.0.0.1:5173/connected.html")
+base = os.getenv("GRIDSENSE_FRONTEND_URL", "http://127.0.0.1:5173/legacy.html")
 report = Path(os.getenv("GRIDSENSE_SMOKE_REPORT", "/tmp/gridsense-smoke"))
 report.mkdir(parents=True, exist_ok=True)
 

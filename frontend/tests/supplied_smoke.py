@@ -11,7 +11,7 @@ with sync_playwright() as playwright:
     home = browser.new_page(viewport={'width': 1440, 'height': 900})
     home.on('pageerror', lambda error: errors.append(str(error)))
     home.goto(BASE)
-    expect(home.get_by_role('link', name='Full workspace')).to_be_visible()
+    expect(home.get_by_role('navigation', name='GridSense workspace').get_by_role('link', name='Service desk')).to_be_visible()
     expect(home.locator('#live-case').get_by_role('heading', name='F-12 evidence desk')).to_be_visible()
     print('public illustrative overview visible')
 

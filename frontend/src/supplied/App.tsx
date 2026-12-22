@@ -19,6 +19,11 @@ const engineerHash = '#engineer'
 const supportHash = '#support'
 const fieldHash = '#field'
 const consumerHash = '#consumer'
+const serviceDeskHash = '#service-desk'
+const dashboardPaths: Record<string, string> = {
+  admin: managerHash, manager: managerHash, engineer: engineerHash,
+  support: supportHash, technician: fieldHash, consumer: consumerHash,
+}
 type Session = { id: string; role: string; masked_name: string }
 type WorkspaceSnapshot = { modules: Entry[][]; versions: Record<string, number>; updated_at: string | null; source: string }
 const emptyWorkspace = () => Array.from({ length: 14 }, () => [] as Entry[])
@@ -33,7 +38,7 @@ async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {
     const body = await response.json().catch(() => ({})) as { detail?: string }
     throw new Error(body.detail || `Backend returned ${response.status}`)
   }
-  return response.json() as Promise<T>
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }
 
 const paths = {
@@ -241,6 +246,7 @@ export default function App() {
   const [support, setSupport] = useState(() => window.location.hash === supportHash)
   const [field, setField] = useState(() => window.location.hash === fieldHash)
   const [consumer, setConsumer] = useState(() => window.location.hash === consumerHash)
+  const [deskOnly, setDeskOnly] = useState(() => window.location.hash === serviceDeskHash)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [navPage, setNavPage] = useState(0)
   const [directory, setDirectory] = useState<number | null>(null)
@@ -262,7 +268,15 @@ export default function App() {
   const profile = useRef<HTMLDivElement>(null)
   const profileButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    const sync = () => { setManager(window.location.hash === managerHash); setEngineer(window.location.hash === engineerHash); setSupport(window.location.hash === supportHash); setField(window.location.hash === fieldHash); setConsumer(window.location.hash === consumerHash) }
+    const sync = () => {
+      const hash = window.location.hash
+      setManager(hash === managerHash)
+      setEngineer(hash === engineerHash)
+      setSupport(hash === supportHash)
+      setField(hash === fieldHash)
+      setConsumer(hash === consumerHash)
+      setDeskOnly(hash === serviceDeskHash)
+    }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
@@ -298,6 +312,7 @@ export default function App() {
     setSupport(false)
     setField(false)
     setConsumer(false)
+    setDeskOnly(false)
     requestAnimationFrame(() => profileButton.current?.focus())
   }
   useEffect(() => {
@@ -365,11 +380,47 @@ export default function App() {
       window.dispatchEvent(new Event('gridsense-session-changed'))
     } catch (error) { setWorkspaceError(error instanceof Error ? error.message : 'Sign-in failed') }
   }
+  const signOut = async () => {
+    try {
+      await apiJson('/api/auth/logout', { method: 'POST' })
+      await refreshWorkspace()
+      window.dispatchEvent(new Event('gridsense-session-changed'))
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : 'Sign-out failed')
+    }
+  }
   useEffect(() => {
     if (directory === null) return
     if (!recordId) document.getElementById('management-heading')?.focus()
   }, [directory])
-  return <>{workspaceError && <div role="alert" className="fixed left-4 right-4 top-3 z-[100] mx-auto max-w-xl rounded-xl bg-[#fff0df] p-4 text-sm font-bold text-[#70440f] shadow-xl">{workspaceError}<button type="button" className="ml-3 underline" onClick={()=>setWorkspaceError('')}>Dismiss</button></div>}{requestedRole && !workspaceLoading && (!session || !roleAllowed) && <div className="mx-auto mt-12 max-w-md rounded-2xl bg-white p-6 shadow-lg"><h1 className="font-display text-3xl">Server sign-in required</h1><p className="mt-2 text-sm">The {requestedRole} workspace opens only for an authorised account. Data is loaded from the local SQLite backend.</p>{!session ? <form onSubmit={signIn} className="mt-4 grid gap-3"><label className="grid gap-1 text-sm font-bold">Username<input className="rounded-lg border p-3" value={loginName} onChange={event=>setLoginName(event.target.value)} required /></label><label className="grid gap-1 text-sm font-bold">Password<input type="password" className="rounded-lg border p-3" value={loginPassword} onChange={event=>setLoginPassword(event.target.value)} required /></label><button className="rounded-lg bg-sector-charcoal p-3 font-bold text-white">Sign in</button></form> : <p className="mt-4 text-sm font-bold">Signed in as {session.role}; this page requires {requestedRole} access.</p>}<button type="button" className="mt-4 text-sm font-bold underline" onClick={leaveManager}>Return to overview</button></div>}<main hidden={!!requestedRole} className="mx-auto max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
+  const showSignIn = (deskOnly || requestedRole) && !workspaceLoading && (!session || !roleAllowed)
+  return <>
+    {workspaceError && <div role="alert" className="fixed left-4 right-4 top-3 z-[100] mx-auto max-w-xl rounded-xl bg-[#fff0df] p-4 text-sm font-bold text-[#70440f] shadow-xl">
+      {workspaceError}<button type="button" className="ml-3 underline" onClick={()=>setWorkspaceError('')}>Dismiss</button>
+    </div>}
+    {showSignIn && <section className="mx-auto mt-12 max-w-md rounded-2xl bg-white p-6 shadow-lg">
+      <h1 className="font-display text-3xl">Server sign-in required</h1>
+      <p className="mt-2 text-sm">Sign in to {deskOnly ? 'the service desk' : 'the ' + requestedRole + ' dashboard'}.</p>
+      {!session ? <form onSubmit={signIn} className="mt-4 grid gap-3">
+        <label className="grid gap-1 text-sm font-bold">Username<input autoComplete="username" className="rounded-lg border p-3" value={loginName} onChange={event=>setLoginName(event.target.value)} required /></label>
+        <label className="grid gap-1 text-sm font-bold">Password<input type="password" autoComplete="current-password" className="rounded-lg border p-3" value={loginPassword} onChange={event=>setLoginPassword(event.target.value)} required /></label>
+        <button className="rounded-lg bg-sector-charcoal p-3 font-bold text-white">Sign in</button>
+      </form> : <>
+        <p className="mt-4 text-sm font-bold">Signed in as {session.role}. This page requires {requestedRole} access.</p>
+        <button type="button" className="mt-4 mr-4 text-sm font-bold underline" onClick={() => void signOut()}>Sign out</button>
+      </>}
+      <button type="button" className="mt-4 text-sm font-bold underline" onClick={leaveManager}>Return to overview</button>
+    </section>}
+    {deskOnly && workspaceLoading && !session && <p role="status" className="p-6 text-sm">Checking your session…</p>}
+    {deskOnly && session && <div id="service-desk">
+      <div className="mx-auto flex max-w-[1540px] flex-wrap items-center justify-end gap-4 px-4 pt-4 text-sm font-bold">
+        <span>Signed in as {session.role}</span>
+        {dashboardPaths[session.role] && <a href={dashboardPaths[session.role]} className="underline">Open role dashboard</a>}
+        <button type="button" className="underline" onClick={() => void signOut()}>Sign out</button>
+      </div>
+      <ServiceDesk key={session.id} role={session.role}/>
+    </div>}
+    {!deskOnly && <main hidden={Boolean(requestedRole)} className="mx-auto max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
     <div className="overflow-hidden rounded-[28px] border border-white bg-[#f5f5ef] shadow-[0_18px_65px_#32362923]">
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-[#f6f6f1] px-3 py-2 sm:px-5 min-[1100px]:min-h-[68px]">
         <button ref={home} type="button" onClick={() => { setPanel(null); setDirectory(null); setNavPage(0) }} aria-label="Kinetiq overview" className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-0.5">
@@ -468,5 +519,5 @@ export default function App() {
     </div>
     <footer className="flex flex-wrap items-center justify-between gap-2 px-1 pt-3 text-xs font-bold text-muted"><span>Kinetiq <span aria-hidden="true">·</span> Operations workspace</span><span>Demonstration data <span aria-hidden="true">·</span> Local forecast dates</span></footer>
     {panel && <DetailDialog panel={panel} close={() => setPanel(null)} open={setPanel} readAlerts={() => setUnread(false)} session={session}/>}
-  </main>{session&&(!requestedRole||roleReady)&&<ServiceDesk role={session.role}/>}{roleReady&&manager&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Manager Control Centre…</p>}><ManagerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&engineer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Engineer Control Centre…</p>}><EngineerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&support&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Customer Support Centre…</p>}><CustomerSupport workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&field&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Field Operations Centre…</p>}><FieldCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&consumer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Consumer Portal…</p>}><ConsumerPortal workspace={workspace} update={updateRecord} exit={leaveManager}/></Suspense>}</>
+  </main>}{roleReady&&manager&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Manager Control Centre…</p>}><ManagerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&engineer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Engineer Control Centre…</p>}><EngineerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&support&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Customer Support Centre…</p>}><CustomerSupport workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&field&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Field Operations Centre…</p>}><FieldCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&consumer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Consumer Portal…</p>}><ConsumerPortal workspace={workspace} update={updateRecord} exit={leaveManager}/></Suspense>}</>
 }
