@@ -156,10 +156,10 @@ class RAGEngine:
         elif network and any(word in masked.casefold() for word in ('weather', 'temperature', 'rain')):
             answer += ' Weather history is unavailable for the selected asset.'
         provider_error = None
-        gemini_explanation = None
+        explanation = None
         if self.provider.enabled and not unsafe and not retrieval.get('prompt_injection_sources'):
             try:
-                gemini_explanation = self.provider.explain(explanation_facts(network, field_result, review))
+                explanation = self.provider.explain(explanation_facts(network, field_result, review))
             except RuntimeError as exc:
                 provider_error = str(exc)
         emit('rag.validated', 'central_rag', 'staff_review', {'review_required': review, 'conflicts': conflicts, 'review_reasons': (case_brief or {}).get('review_reasons', [])})
@@ -169,8 +169,10 @@ class RAGEngine:
             "embedding": retrieval.get("embedding"),
             "evidence": retrieval["results"], "agent_results": [asdict(a) for a in agents],
             "conflicts": conflicts, "staff_review_required": review, "safety_reasons": safety_reasons,
-            "mode": "optional-provider" if gemini_explanation else "local-deterministic",
-            "gemini_explanation": gemini_explanation, "provider_error": provider_error,
+            "mode": "optional-provider" if explanation else "local-deterministic",
+            "provider_explanation": asdict(explanation) if explanation else None,
+            "gemini_explanation": explanation.text if explanation and explanation.provider == 'gemini' else None,
+            "provider_error": provider_error,
             "tool_permissions": {a.agent: sorted(self.tools.permissions[a.agent]) for a in agents},
             "handoff_trace": handoff_trace, "cross_agent_findings": cross_agent_findings, "evidence_ledger": evidence_ledger,
             "case_brief": case_brief,

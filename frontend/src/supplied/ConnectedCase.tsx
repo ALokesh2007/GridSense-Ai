@@ -20,10 +20,12 @@ type ChatResponse = {
   classification: string; route: string[]; retrieval_method: string; weather_forecast?: WeatherPrediction
   embedding?: { model: string; dimensions: number } | null
   gemini_explanation?: string | null
+  provider_explanation?: {provider: 'gemini' | 'groq' | 'openrouter'; text: string} | null
   provider_error?: string | null
 }
 
 const question = 'F-12 forecast, low voltage complaints, field note and maintenance'
+const providerNames = {gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter'}
 
 function csrfToken() {
   const value = document.cookie.split('; ').find(part => part.startsWith('gridsense_csrf='))?.split('=')[1]
@@ -93,6 +95,8 @@ export default function ConnectedCase() {
 
   const combinedAccess = session && ['admin', 'manager'].includes(session.role)
   const current = result?.case_brief
+  const explanation = result?.provider_explanation ?? (result?.gemini_explanation
+    ? {provider: 'gemini' as const, text: result.gemini_explanation} : null)
   return <><LiveCaseFlow/><section id="live-case" aria-label="Connected F-12 case" className="scroll-mt-5 rounded-[28px] border border-white bg-[#fbfbf8] p-5 shadow-[0_5px_20px_#34382b12] sm:p-8">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div><span className="rounded-full bg-[#dcebed] px-3 py-1 text-xs font-extrabold uppercase tracking-widest text-[#315665]">Authenticated case workflow</span>
@@ -116,9 +120,9 @@ export default function ConnectedCase() {
       <p className="font-extrabold">{result.classification.replaceAll('_',' ')} · {result.route.map(agent => agent === 'demand_network' ? 'A1 Demand and Network Risk' : agent === 'consumer_field' ? 'A2 Consumer and Field' : 'Knowledge base').join(' + ')}</p>
       {result.embedding && <p>RAG embeddings <strong>{result.embedding.model}</strong> · {result.embedding.dimensions} dimensions</p>}
       {!current && <p>{result.answer}</p>}
-      {result.gemini_explanation && <div className="rounded-lg bg-white p-3">
-        <strong>Gemini explanation · draft</strong>
-        <p className="mt-1">{result.gemini_explanation}</p>
+      {explanation && <div className="rounded-lg bg-white p-3">
+        <strong>{providerNames[explanation.provider]} explanation · draft</strong>
+        <p className="mt-1">{explanation.text}</p>
       </div>}
       {result.provider_error && <p className="text-muted">Using local findings. {result.provider_error}</p>}
       <details><summary className="cursor-pointer font-bold">Retrieved sources · {result.retrieval_method}</summary><ul className="mt-2 space-y-1">

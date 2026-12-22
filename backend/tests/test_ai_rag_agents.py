@@ -102,6 +102,38 @@ def test_gemini_explains_only_aggregate_findings_and_preserves_local_result(coor
     assert fallback['case_brief'] == result['case_brief']
 
 
+def test_cloud_explanation_falls_back_in_order_and_skips_unconfigured_keys(monkeypatch):
+    monkeypatch.setenv('GRID_SENSE_LLM_PROVIDER', 'gemini')
+    monkeypatch.setenv('GRID_SENSE_LLM_FALLBACKS', 'groq,openrouter')
+    monkeypatch.setenv('GEMINI_API_KEY', 'gemini-test')
+    monkeypatch.setenv('GROQ_API_KEY', 'groq-test')
+    monkeypatch.delenv('OPENROUTER_API_KEY', raising=False)
+    calls = []
+
+    def generate(client, prompt):
+        calls.append(client.provider)
+        if client.provider == 'gemini':
+            raise RuntimeError('Gemini quota reached')
+        return 'The synthetic forecast requires staff review.'
+
+    monkeypatch.setattr(OptionalProvider, 'generate', generate)
+    response = OptionalProvider().explain({'staff_review_required': True})
+    assert calls == ['gemini', 'groq']
+    assert response.provider == 'groq'
+
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'openrouter-test')
+    calls.clear()
+    def last_provider(client, prompt):
+        calls.append(client.provider)
+        if client.provider != 'openrouter':
+            raise RuntimeError('Unavailable')
+        return 'The synthetic forecast requires staff review.'
+
+    monkeypatch.setattr(OptionalProvider, 'generate', last_provider)
+    assert OptionalProvider().explain({'staff_review_required': True}).provider == 'openrouter'
+    assert calls == ['gemini', 'groq', 'openrouter']
+
+
 def test_rag_persistence_keeps_uploaded_text_untrusted(tmp_path):
     db = tmp_path / "rag.sqlite"
     first = DocumentStore(db_path=str(db))

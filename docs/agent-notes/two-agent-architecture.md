@@ -49,6 +49,8 @@ The demo uses BGE-M3 dense embeddings, keyword matching and local Qdrant. Allow 
 
 The demo runs without API keys by default. For an optional plain-language draft in the TSX evidence desk, create one key in [Google AI Studio](https://aistudio.google.com/apikey) and set `GRID_SENSE_LLM_PROVIDER=gemini` and `GEMINI_API_KEY` in the repository root `.env`. Restart the backend after saving. The default model is `gemini-3.1-flash-lite`; use `GEMINI_MODEL` to override it. One request can explain the combined findings. The request carries only selected aggregate metrics and status flags. Local findings and citations remain available when Gemini is disabled, unavailable, or over quota.
 
+Set `GRID_SENSE_LLM_FALLBACKS=groq,openrouter` to try those providers in order after Gemini. Configure the distinct `GROQ_API_KEY` and `OPENROUTER_API_KEY` values in the same `.env`. A provider with a missing key is skipped. The default models are `openai/gpt-oss-20b` on Groq and `openrouter/free` on OpenRouter. The TSX desk names the provider that supplied the explanation. Local findings are still available if all cloud providers fail.
+
 Example questions for the control room:
 
 - Predict the next 24-hour demand and weather for feeder F-12.
