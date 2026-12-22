@@ -18,6 +18,7 @@ type CaseBrief = {
 type ChatResponse = {
   answer: string; case_brief?: CaseBrief | null; evidence: Citation[]; handoff_trace: { from: string; to: string }[]
   classification: string; route: string[]; retrieval_method: string; weather_forecast?: WeatherPrediction
+  embedding?: { model: string; dimensions: number } | null
 }
 
 const question = 'F-12 forecast, low voltage complaints, field note and maintenance'
@@ -111,6 +112,7 @@ export default function ConnectedCase() {
     {error && <p role="alert" className="mt-4 rounded-xl bg-[#fff0df] p-3 text-sm font-bold text-[#70440f]">{error}</p>}
     {result && <div role="status" className="mt-4 space-y-2 rounded-xl bg-sector-ivory p-4 text-sm">
       <p className="font-extrabold">{result.classification.replaceAll('_',' ')} · {result.route.map(agent => agent === 'demand_network' ? 'A1 Demand and Network Risk' : agent === 'consumer_field' ? 'A2 Consumer and Field' : 'Knowledge base').join(' + ')}</p>
+      {result.embedding && <p>RAG embeddings <strong>{result.embedding.model}</strong> · {result.embedding.dimensions} dimensions</p>}
       {!current && <p>{result.answer}</p>}
       <details><summary className="cursor-pointer font-bold">Retrieved sources · {result.retrieval_method}</summary><ul className="mt-2 space-y-1">
         {result.evidence.map((source, i) => <li key={`${source.source_id}-${i}`}>{source.title} · {source.source_id} · {source.page_or_row ?? source.effective_date}</li>)}

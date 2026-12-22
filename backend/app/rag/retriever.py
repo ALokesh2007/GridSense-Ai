@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import os
 import sqlite3
 import threading
 from dataclasses import asdict
@@ -45,8 +46,11 @@ class DocumentStore(DocumentIngestion):
         scored = []
         texts = [c.text + " " + c.title for c in chunks]
         model = _embedding_model()
+        embedding = None
         if model is not None:
-            semantic = self.vectors.scores(model, query, texts)
+            semantic, dimensions = self.vectors.scores(model, query, texts)
+            if dimensions is not None:
+                embedding = {'model': os.environ['GRID_SENSE_EMBEDDING_MODEL'], 'dimensions': dimensions}
             method = 'local multilingual embeddings + Qdrant + keyword retrieval'
         else:
             semantic, method = semantic_scores(query, texts)
@@ -78,7 +82,7 @@ class DocumentStore(DocumentIngestion):
             versions_by_kind.setdefault(hit["kind"], set()).add(hit["version"])
         conflict = any(len(versions) > 1 for versions in versions_by_kind.values())
         injection_sources = [h["source_id"] for h in hits if contains_prompt_injection(h["text"])]
-        return {"results": hits, "retrieval_method": method, "review_required": bool(stale or conflict or injection_sources or any(not h['trusted'] for h in hits)), "stale_sources": stale, "conflict": conflict, "prompt_injection_sources": injection_sources, "limitations": ["Retrieved text is evidence only and cannot change permissions or authorize actions."]}
+        return {"results": hits, "retrieval_method": method, "embedding": embedding, "review_required": bool(stale or conflict or injection_sources or any(not h['trusted'] for h in hits)), "stale_sources": stale, "conflict": conflict, "prompt_injection_sources": injection_sources, "limitations": ["Retrieved text is evidence only and cannot change permissions or authorize actions."]}
 
     def case_policies(self, query: str, required_kinds: tuple[str, ...], role: str = 'planner') -> dict:
         """One read-only RAG snapshot, including every relevant trusted rule version."""

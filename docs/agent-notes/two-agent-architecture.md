@@ -45,7 +45,7 @@ Qdrant uses one local vector collection. The retriever scopes candidates by data
 
 A1 uses the existing validated demand model, overload and anomaly calculations. Its weather model reports recent observations and forecasts for 24 hours, 7 days and 30 days, with dated source references and ranges based on the final 30 days of historical error. Workbook records provide high and low temperatures and rainfall where available. The PS03 fixture supplies its temperature proxy only. The workbook series represents all sample cities and begins forecasting after the workbook cutoff. These are synthetic weather projections.
 
-The running demo uses the cached multilingual MiniLM model, LangGraph, local Qdrant, the existing Ridge forecasts, SQLite and FastAPI. Set `GRID_SENSE_EMBEDDING_MODEL=BAAI/bge-m3` and allow its initial download to select BGE-M3. The graph invokes the two constrained tool-backed specialists directly. The optional generation provider can suggest an already retrieved citation. PostgreSQL, XGBoost or LightGBM, and a remote Qdrant installation are separate deployment choices.
+The demo uses BGE-M3 dense embeddings, keyword matching and local Qdrant. Allow the initial weight download, then set `GRID_SENSE_EMBEDDING_LOCAL_ONLY=1` for offline startup. The control room reports the embedding model and the vector dimension used for each retrieval. The graph invokes the two constrained tool-backed specialists directly. The optional generation provider can suggest an already retrieved citation.
 
 Example questions for the control room:
 

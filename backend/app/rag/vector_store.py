@@ -18,7 +18,7 @@ class VectorStore:
 
     def scores(self, model, query, texts):
         if not texts:
-            return []
+            return [], None
         query_vector = model.encode_query([query], normalize_embeddings=True)[0].tolist()
         with self.lock:
             collection = f'evidence_{id(model)}_{len(query_vector)}'
@@ -52,4 +52,4 @@ class VectorStore:
                 limit=len(set(ids)), with_payload=False,
             ).points
         scores = {str(point.id): max(0.0, min(1.0, point.score)) for point in points}
-        return [scores.get(point_id, 0.0) for point_id in ids]
+        return [scores.get(point_id, 0.0) for point_id in ids], len(query_vector)

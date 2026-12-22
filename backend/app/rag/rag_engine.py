@@ -172,6 +172,7 @@ class RAGEngine:
         return {
             "answer": mask_pii(answer), "route": [a.agent for a in agents] or ["retrieval_only"],
             "classification": state["classification"], "retrieval_method": retrieval["retrieval_method"],
+            "embedding": retrieval.get("embedding"),
             "evidence": retrieval["results"], "agent_results": [asdict(a) for a in agents],
             "conflicts": conflicts, "staff_review_required": review, "safety_reasons": safety_reasons,
             "mode": "optional-provider" if provider_used else "local-deterministic", "provider_error": provider_error,
