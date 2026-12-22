@@ -15,9 +15,31 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .agents import CoordinatorAgent
-from .provider import OptionalProvider
-from .tools import RestrictedToolRegistry
+from langgraph.graph import END, START, StateGraph
+
+from .state import RequestState
+from ..provider import OptionalProvider
+from ..agents.agent_tools import RestrictedToolRegistry
+
+def build_graph(retrieve, demand, field):
+    graph = StateGraph(RequestState)
+    graph.add_node('central_rag', retrieve)
+    graph.add_node('demand_network', demand)
+    graph.add_node('consumer_field', field)
+    graph.add_edge(START, 'central_rag')
+    graph.add_conditional_edges(
+        'central_rag',
+        lambda state: state['route'][0] if state['route'] else END,
+        ['demand_network', 'consumer_field', END],
+    )
+    graph.add_conditional_edges(
+        'demand_network',
+        lambda state: 'consumer_field' if 'consumer_field' in state['route'] else END,
+        ['consumer_field', END],
+    )
+    graph.add_edge('consumer_field', END)
+    return graph.compile()
+
 
 logger = logging.getLogger(__name__)
 
@@ -31,8 +53,8 @@ def encode(value):
 
 
 class CaseWorkflow:
-    def __init__(self, coordinator, operations, workspace, rag):
-        self.coordinator, self.operations, self.workspace, self.rag = coordinator, operations, workspace, rag
+    def __init__(self, engine, operations, workspace, rag):
+        self.engine, self.operations, self.workspace, self.rag = engine, operations, workspace, rag
         configured = os.getenv('GRID_SENSE_WORKFLOW_DB')
         if not configured and operations.db_path:
             configured = str(Path(operations.db_path).with_name('workflow.sqlite'))
@@ -93,7 +115,7 @@ class CaseWorkflow:
         with self.lock, self.db:
             self.db.execute('INSERT INTO live_cases(id,question,asset_id,created_by,created_at,status,updated_at) VALUES (?,?,?,?,?,?,?)',
                             (case_id, question, asset_id, actor['id'], at, 'queued', at))
-        self.event(case_id, None, 'case.created', 'staff', 'coordinator', {'asset_id': asset_id})
+        self.event(case_id, None, 'case.created', 'staff', 'central_rag', {'asset_id': asset_id})
         self.notify()
         return self.get(case_id)
 
@@ -126,10 +148,10 @@ class CaseWorkflow:
     def _fingerprint(self):
         state = self.operations._state_payload()
         # Audit reads and review decisions do not create a feedback loop.
-        sources = {'complaints': state['complaints'], 'tasks': state['tasks'],
+        sources = {'architecture': 'central-rag-two-specialists-v1', 'complaints': state['complaints'], 'tasks': state['tasks'],
                    'workspace': [tuple(row) for row in self.workspace._db.execute('SELECT module,record_id,version FROM workspace_records ORDER BY module,record_id').fetchall()],
                    'rag': [vars(c) for c in self.rag.chunks],
-                   'model_source': getattr(getattr(self.coordinator.tools.data, 'analytics', None), 'bundle', {}).get('as_of'),
+                   'model_source': getattr(getattr(self.engine.tools.data, 'analytics', None), 'bundle', {}).get('as_of'),
                    'workbook_source': getattr(self.rag, 'source_fingerprint', lambda: None)()}
         return hashlib.sha256(encode(sources).encode()).hexdigest()
 
@@ -153,26 +175,28 @@ class CaseWorkflow:
             self.db.execute("UPDATE live_cases SET status='running',generation=?,result=NULL,review_decision=NULL,reviewed_generation=NULL,updated_at=? WHERE id=?", (generation, at, case_id))
             self.db.execute("INSERT INTO case_runs(id,case_id,generation,fingerprint,status,started_at) VALUES (?,?,?,?,'running',?)", (run_id, case_id, generation, fingerprint, at))
         emit = lambda kind, sender, recipient, payload: self.event(case_id, run_id, kind, sender, recipient, payload)
-        emit('run.started', 'coordinator', 'all_agents', {'generation': generation, 'fingerprint': fingerprint, 'previous_generation': case['generation']})
+        emit('run.started', 'central_rag', 'all_agents', {'generation': generation, 'fingerprint': fingerprint, 'previous_generation': case['generation']})
         try:
-            tools = RestrictedToolRegistry(self.coordinator.tools.data)
+            from ..rag.rag_engine import RAGEngine
+
+            tools = RestrictedToolRegistry(self.engine.tools.data, self.engine.tools.workbook)
             tools.emit = emit
-            coordinator = CoordinatorAgent(self.rag, tools, OptionalProvider(provider='none'))
-            result = coordinator.run(case['question'], 'planner', emit=emit)
+            engine = RAGEngine(self.rag, tools, OptionalProvider(provider='none'))
+            result = engine.run(case['question'], 'planner', emit=emit)
             result['input_fingerprint'] = fingerprint
             result['generation'] = generation
             status = 'review_required' if result['staff_review_required'] else 'ready'
             with self.lock, self.db:
                 self.db.execute('UPDATE case_runs SET status=?,finished_at=?,result=? WHERE id=?', (status, now(), encode(result), run_id))
                 self.db.execute('UPDATE live_cases SET status=?,fingerprint=?,result=?,updated_at=? WHERE id=?', (status, fingerprint, encode(result), now(), case_id))
-            emit('run.completed', 'coordinator', 'frontend', {'generation': generation, 'status': status})
+            emit('run.completed', 'central_rag', 'frontend', {'generation': generation, 'status': status})
         except Exception:
             logger.exception('Case evidence processing failed for %s run %s', case_id, run_id)
             # Never leak provider, SQL, paths or raw exceptions to event subscribers.
             with self.lock, self.db:
                 self.db.execute("UPDATE case_runs SET status='failed',finished_at=? WHERE id=?", (now(), run_id))
                 self.db.execute("UPDATE live_cases SET status='failed',fingerprint=?,result=NULL,updated_at=? WHERE id=?", (fingerprint, now(), case_id))
-            emit('run.failed', 'coordinator', 'staff_review', {'generation': generation, 'reason': 'Controlled evidence processing failed; retry or request staff investigation.'})
+            emit('run.failed', 'central_rag', 'staff_review', {'generation': generation, 'reason': 'Controlled evidence processing failed; retry or request staff investigation.'})
 
     def retry(self, case_id):
         self.get(case_id)
@@ -187,7 +211,7 @@ class CaseWorkflow:
                 raise ValueError('Evidence changed or run unfinished; review the latest generation')
             with self.lock, self.db:
                 self.db.execute("UPDATE live_cases SET status='reviewed',review_decision=?,reviewed_generation=?,updated_at=? WHERE id=?", (decision, generation, now(), case_id))
-            self.event(case_id, None, 'review.recorded', 'staff', 'coordinator', {'generation': generation, 'decision': decision, 'actor_id': actor['id'], 'operational_action_performed': False})
+            self.event(case_id, None, 'review.recorded', 'staff', 'central_rag', {'generation': generation, 'decision': decision, 'actor_id': actor['id'], 'operational_action_performed': False})
         return self.get(case_id)
 
     def _loop(self):

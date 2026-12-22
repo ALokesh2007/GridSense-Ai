@@ -1,0 +1,55 @@
+# Central RAG and two specialist agents
+
+The [TSX control room](http://127.0.0.1:5173/#live-case) accepts a question, applies the signed-in user's permissions and invokes one LangGraph workflow. The central RAG node classifies the question and retrieves one evidence snapshot. A1 and A2 consume that snapshot and use their own restricted tools. The workflow validates and combines the results for staff review.
+
+```mermaid
+flowchart LR
+    UI[TSX control room] --> RAG[Central RAG: classify and retrieve]
+    DB[(Qdrant vectors, source documents and grid records)] --> RAG
+    RAG --> A1[A1 Demand and Network Risk]
+    RAG --> A2[A2 Consumer and Field]
+    A1 --> V[Validate and combine evidence]
+    A2 --> V
+    V --> UI
+    UI --> Staff[Human review and approval]
+```
+
+```text
+backend/app/
+├── rag/
+│   ├── ingestion.py
+│   ├── embeddings.py
+│   ├── vector_store.py
+│   ├── retriever.py
+│   ├── classifier.py
+│   └── rag_engine.py
+├── agents/
+│   ├── demand_risk.py
+│   ├── consumer_field.py
+│   └── agent_tools.py
+├── orchestration/
+│   ├── state.py
+│   └── workflow.py
+├── ml/
+│   ├── forecasting.py
+│   ├── risk_prediction.py
+│   └── anomaly_detection.py
+├── database/
+│   └── connection.py
+└── main.py
+```
+
+The graph supports demand, consumer, combined and policy-only requests. For a combined request, A1's findings are available to A2 as supporting evidence. Validation records mapping disputes, outdated and conflicting policy, and missing field confirmation. Complaint intake, queue assignment and technician photo review are application workflow steps.
+
+Qdrant uses one local vector collection. The retriever scopes candidates by dataset, assets and role before similarity scoring. Hybrid ranking combines vector similarity with weighted keywords, exact references and source coverage. Required policy versions are included for combined cases. Citations retain the source ID, date and sheet row or page. The local vector index is rebuilt on demand from persisted sources.
+
+A1 uses the existing validated demand model, overload and anomaly calculations. Its weather model reports recent observations and forecasts for 24 hours, 7 days and 30 days, with dated source references and ranges based on the final 30 days of historical error. Workbook records provide high and low temperatures and rainfall where available. The PS03 fixture supplies its temperature proxy only. The workbook series represents all sample cities and begins forecasting after the workbook cutoff. These are synthetic weather projections.
+
+The running demo uses the cached multilingual MiniLM model, LangGraph, local Qdrant, the existing Ridge forecasts, SQLite and FastAPI. Set `GRID_SENSE_EMBEDDING_MODEL=BAAI/bge-m3` and allow its initial download to select BGE-M3. The graph invokes the two constrained tool-backed specialists directly. The optional generation provider can suggest an already retrieved citation. PostgreSQL, XGBoost or LightGBM, and a remote Qdrant installation are separate deployment choices.
+
+Example questions for the control room:
+
+- Predict the next 24-hour demand and weather for feeder F-12.
+- Why are consumers in these two villages reporting low voltage?
+- Feeder F-12 is overloaded and consumers are experiencing low voltage. Investigate.
+- Forecast weather and demand for workbook:F-01.

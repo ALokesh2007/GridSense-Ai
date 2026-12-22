@@ -1,4 +1,4 @@
-"""Three bounded agents for intake, case routing and evidence review."""
+"""Complaint form preparation, queue mapping and staff recommendation helpers."""
 from __future__ import annotations
 
 import re
@@ -7,7 +7,7 @@ from .operations import now_iso, role_to_ai
 from .safety import mask_pii
 
 
-class IntakeAgent:
+class ComplaintIntake:
     def prepare(self, payload, service):
         message = payload.message.casefold()
         phrases = (
@@ -17,9 +17,9 @@ class IntakeAgent:
             ('Low voltage', ('low voltage', 'voltage drop', 'వోల్టేజ్ తక్కువ', 'takkuva')),
         )
         issue = next((kind for kind, terms in phrases if any(term in message for term in terms)), payload.issue)
-        conflict = service and not RoutingAgent.matches(service, payload.location)
+        conflict = service and not ComplaintRouting.matches(service, payload.location)
         return {
-            'agent': 'customer_intake',
+            'step': 'customer_intake',
             'reply': 'The service and location disagree. Staff must verify the mapping.' if conflict else
                      'Check the issue and location in your draft, then submit it to the service desk.',
             'draft': {**payload.model_dump(), 'issue': issue, 'message': mask_pii(payload.message)},
@@ -28,7 +28,7 @@ class IntakeAgent:
         }
 
 
-class RoutingAgent:
+class ComplaintRouting:
     @staticmethod
     def matches(service, location):
         return service['mapping_status'] == 'source_consistent' and service['locality'].casefold() == location.strip().casefold()
@@ -41,14 +41,14 @@ class RoutingAgent:
                        mapping_status='service_match' if valid else 'location_conflict',
                        mapping_review_required=not valid)
         row['journey']['routing'] = {
-            'agent': 'service_routing',
+            'step': 'service_routing',
             'queue': 'mapping_review' if row.get('mapping_review_required') else 'engineering_review',
             'roles': ['admin', 'manager', 'engineer', 'support'],
             'priority': row['priority'],
         }
 
 
-class EvidenceAgent:
+class ComplaintRecommendation:
     def __init__(self, rag, workbook):
         self.rag = rag
         self.workbook = workbook
@@ -64,7 +64,7 @@ class EvidenceAgent:
             query = 'Operating limits, outage procedure and consumer communication for an unmapped complaint'
         else:
             query = f'{asset or ""} {feeder or ""} {row["type"]} {message} forecast history operating limit maintenance'
-        result = self.rag.case_policies(query, ('operating-limit', 'outage-procedure', 'communication'), role=role_to_ai(role))
+        result = self.rag.retrieve(query, role_to_ai(role), required_policies=('operating-limit', 'outage-procedure', 'communication'))
         findings = self._findings(result['results'])
         if needs_mapping:
             draft = 'Verify the customer service and locality against the asset register before assigning field follow-up.'
@@ -78,7 +78,7 @@ class EvidenceAgent:
                 draft += 'Request an authorised field assessment of the reported issue. '
             draft += 'Check historical load, maintenance and alerts against current field observations before approval.'
         return {
-            'agent': 'evidence_review',
+            'step': 'evidence_review',
             'draft': draft,
             'evidence': result['results'],
             'findings': findings,

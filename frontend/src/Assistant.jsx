@@ -113,7 +113,7 @@ function Answer({ result }) {
         <ol>{result.case_brief.recommended_actions.map(a=><li key={a.order}>{a.draft} <span className="subtle">Sources: {a.evidence_refs.join(', ') || 'None'}</span></li>)}</ol>
         {Object.entries(result.case_brief.communication_drafts).map(([language,d])=>d && <p key={language}><strong>{language === 'te' ? 'Telugu' : 'English'} draft:</strong> {d.draft} <span className="subtle">Sources: {d.evidence_refs?.join(', ') || 'None'} · Not sent</span></p>)}
       </Panel>}
-      <Panel title="Agent handoffs and shared evidence" subtitle="Structured read-only findings passed through the coordinator">
+      <Panel title="Agent handoffs and shared evidence" subtitle="Shared RAG evidence and findings from the two specialists">
         <h3>Handoff trace</h3>
         <Records value={result.handoff_trace} />
         <h3>Cross-agent findings</h3>

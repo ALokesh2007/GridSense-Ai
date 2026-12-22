@@ -39,11 +39,22 @@ with sync_playwright() as playwright:
     case.get_by_label('Demo username').fill('manager')
     case.get_by_label('Password').fill('grid-sense-local')
     case.get_by_role('button', name='Sign in to load case').click()
-    case.get_by_role('button', name='Run three-agent F-12 case').click()
+    case.get_by_role('button', name='Run combined F-12 case').click()
     expect(case.get_by_text('108%', exact=True)).to_be_visible(timeout=120000)
-    expect(case.get_by_text('C-127', exact=False)).to_be_visible()
+    expect(case.get_by_text('Other feeder kept separate:', exact=False)).to_contain_text('C-127')
     for source in ('OPS-001', 'LIMIT-001', 'ESC-001', 'OUT-001', 'COMMS-001'):
-        expect(case.get_by_text(source, exact=False)).to_be_visible()
-    print('authenticated three-agent evidence visible')
+        expect(case.locator('li:visible').filter(has_text=source).first).to_be_visible()
+    expect(case.get_by_role('region', name='Synthetic weather prediction')).to_be_visible()
+    print('authenticated two-agent evidence and weather visible')
+    question = case.get_by_label('Electricity problem')
+    for example, label in [
+        ('Predict the next 24-hour demand and weather for feeder F-12.', 'A1 Demand and Network Risk'),
+        ('Why are consumers in these two villages reporting low voltage?', 'A2 Consumer and Field'),
+    ]:
+        question.fill(example)
+        case.get_by_role('button', name='Investigate').click()
+        expect(case.get_by_role('status')).to_contain_text(label, timeout=30000)
+        expect(case.get_by_role('button', name='Investigate')).to_be_enabled(timeout=30000)
+        assert ('A2 Consumer and Field' if label.startswith('A1') else 'A1 Demand and Network Risk') not in case.get_by_role('status').inner_text()
     assert not errors, errors
     browser.close()

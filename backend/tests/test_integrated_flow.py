@@ -73,8 +73,8 @@ def test_agents_exchange_structured_f12_evidence(integrated):
     result = manager.post('/api/chat', json={'question': 'F-12 forecast complaints and field evidence'}).json()
     assert result['route'] == ['demand_network', 'consumer_field']
     assert [(h['from'], h['to']) for h in result['handoff_trace']] == [
-        ('coordinator', 'demand_network'), ('demand_network', 'consumer_field'),
-        ('consumer_field', 'demand_network'), ('demand_network', 'coordinator')]
+        ('central_rag', 'demand_network'), ('central_rag', 'consumer_field'),
+        ('consumer_field', 'central_rag'), ('demand_network', 'central_rag')]
     assert any('unverified) map to F-12' in finding for finding in result['cross_agent_findings'])
     assert any('C-127' in finding for finding in result['cross_agent_findings'])
     assert result['handoff_trace'][2]['field_asset_conflict']

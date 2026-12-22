@@ -1,41 +1,14 @@
 import re
 import unicodedata
 import os
-from pathlib import Path
 from difflib import SequenceMatcher
-from functools import lru_cache
 import numpy as np
 from typing import Iterable
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 
-@lru_cache(maxsize=1)
-def _embedding_model():
-    """Optional local model. Never needed for the no-key, offline fallback."""
-    model_name = os.getenv("GRID_SENSE_EMBEDDING_MODEL", "").strip()
-    if not model_name:
-        return None
-    try:
-        cache = Path(os.getenv('GRID_SENSE_EMBEDDING_CACHE') or Path(__file__).resolve().parents[2] / 'runtime' / 'models')
-        cache.mkdir(parents=True, exist_ok=True)
-        os.environ.setdefault('HF_HOME', str(cache / 'hf'))
-        import torch
-        torch.set_num_threads(max(1, min(16, int(os.getenv('GRID_SENSE_EMBEDDING_THREADS', '2')))))
-        from sentence_transformers import SentenceTransformer
-        return SentenceTransformer(model_name, cache_folder=str(cache),
-                                   local_files_only=os.getenv('GRID_SENSE_EMBEDDING_LOCAL_ONLY') == '1')
-    except Exception as exc:
-        if os.getenv('GRID_SENSE_EMBEDDING_REQUIRED') == '1':
-            raise RuntimeError('Configured local embedding model could not be loaded') from exc
-        return None
-
-
-@lru_cache(maxsize=8)
-def _document_vectors(model_identity: int, texts: tuple[str, ...]):
-    model = _embedding_model()
-    encoder = getattr(model, 'encode_document', model.encode)
-    return np.asarray(encoder(list(texts), normalize_embeddings=True))
+from .rag.embeddings import _embedding_model, _document_vectors
 
 
 def semantic_scores(query: str, texts: list[str]) -> tuple[list[float], str]:
@@ -46,7 +19,7 @@ def semantic_scores(query: str, texts: list[str]) -> tuple[list[float], str]:
         try:
             encoder = getattr(model, 'encode_query', model.encode)
             query_vector = np.asarray(encoder([query], normalize_embeddings=True))[0]
-            documents = _document_vectors(id(model), tuple(texts))
+            documents = _document_vectors(model, tuple(texts))
             scores = [max(0.0, min(1.0, float(query_vector @ row))) for row in documents]
             return scores, "local multilingual sentence embeddings"
         except Exception as exc:

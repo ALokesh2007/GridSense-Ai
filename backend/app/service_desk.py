@@ -13,7 +13,7 @@ from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFil
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from .complaint_agents import EvidenceAgent, IntakeAgent, RoutingAgent
+from .complaint_intake import ComplaintIntake, ComplaintRecommendation, ComplaintRouting
 from .operations import now_iso
 from .safety import mask_pii
 
@@ -62,9 +62,9 @@ def safe_photo(content):
 
 def create_router(authorize, operations, workspace, rag, workbook, auth, audit):
     router = APIRouter(prefix='/api/service-desk', tags=['Complaint journey'])
-    intake_agent = IntakeAgent()
-    routing_agent = RoutingAgent()
-    evidence_agent = EvidenceAgent(rag, workbook)
+    intake_form = ComplaintIntake()
+    routing = ComplaintRouting()
+    recommendations = ComplaintRecommendation(rag, workbook)
     configured = os.getenv('GRID_SENSE_PHOTOS_DB')
     if not configured and operations.db_path:
         configured = str(Path(operations.db_path).with_name('complaint-photos.sqlite'))
@@ -122,7 +122,7 @@ def create_router(authorize, operations, workspace, rag, workbook, auth, audit):
     def assistant(payload: Intake, request: Request):
         user = authorize(request, 'consumer', 'support', 'admin', 'manager')
         owned_service(user, payload.service_number)
-        return intake_agent.prepare(payload, workbook.service(payload.service_number))
+        return intake_form.prepare(payload, workbook.service(payload.service_number))
 
     @router.post('/intake', status_code=201)
     def intake(payload: Intake, request: Request):
@@ -132,7 +132,7 @@ def create_router(authorize, operations, workspace, rag, workbook, auth, audit):
         created = operations.create_complaint(user, {
             'type': payload.issue, 'location': payload.location, 'description': payload.message,
             'service_number': payload.service_number,
-        }, route=lambda row: routing_agent.apply_mapping(row, service, payload.location))
+        }, route=lambda row: routing.apply_mapping(row, service, payload.location))
         audit(user, 'service_desk.intake', 'success', created['id'])
         return public(created, user)
 
@@ -160,7 +160,7 @@ def create_router(authorize, operations, workspace, rag, workbook, auth, audit):
             row.update(asset='workbook:' + service['asset'], feeder='workbook:' + service['feeder'], location=service['locality'], village=service['locality'], area=service['area'],
                        mapping_status='service_match', mapping_review_required=False, mapping_source='supplied-workbook-admin-review')
             row['journey']['recommendation'] = None
-            routing_agent.apply_mapping(row, service, service['locality'])
+            routing.apply_mapping(row, service, service['locality'])
             event(row, user, 'staff_review', payload.verification_note)
             operations._persist_locked()
             result = public(row, user)
@@ -178,7 +178,7 @@ def create_router(authorize, operations, workspace, rag, workbook, auth, audit):
                 snapshot = deepcopy(raw(reference))
                 if snapshot['journey']['version'] != payload.version or snapshot['journey']['stage'] not in {'staff_review', 'recommended'}:
                     raise HTTPException(409, 'Refresh the case before preparing a recommendation')
-            recommendation = evidence_agent.recommend(snapshot, user['role'])
+            recommendation = recommendations.recommend(snapshot, user['role'])
         with operations._lock:
             row = raw(reference)
             if row['journey']['version'] != payload.version:

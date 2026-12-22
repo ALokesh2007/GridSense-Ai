@@ -21,7 +21,10 @@ from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone
 
-from .retrieval import Chunk
+from .rag.ingestion import Chunk
+from .database.connection import connect_sqlite
+from .ml.forecasting import weather_prediction
+from .ml.risk_prediction import capacity_risk
 from .safety import mask_pii
 
 NS = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
@@ -112,9 +115,7 @@ class WorkbookData:
         return bool(self.path and self.path.is_file())
 
     def connect(self):
-        db = sqlite3.connect(self.path)
-        db.row_factory = sqlite3.Row
-        return db
+        return connect_sqlite(self.path)
 
     def import_bytes(self, content: bytes, filename: str):
         if not self.path:
@@ -285,9 +286,29 @@ class WorkbookData:
                 'uncertainty':'Bounds use the 90th percentile of absolute holdout errors; future coverage is not guaranteed.',
                 'horizons':[{'horizon':label,'predicted_peak_kw':round(float(max(predicted[:days])),2),
                              'peak_utilization_pct':round(100*float(max(predicted[:days]))/asset['capacity'],2) if comparable else None,
-                             'risk':('HIGH' if max(predicted[:days])>=asset['capacity'] else 'MEDIUM' if max(predicted[:days])+radius>=asset['capacity'] else 'LOW') if comparable else 'UNVERIFIED_UNITS'} for label,days in [('24h',1),('7d',7),('30d',30)]],
+                             'risk':capacity_risk(max(predicted[:days]), max(predicted[:days])+radius, asset['capacity'], comparable)} for label,days in [('24h',1),('7d',7),('30d',30)]],
                 'values':values,'synthetic':True,'historical_simulation':True,'approval_required':True,
                 'limitations':['Forecast starts after the workbook history, not the current date.','Transformer overload requires power factor and verified ratings.','No live weather or network state is connected.']}
+
+    def weather(self, asset_id):
+        with self.lock:
+            if not self.active:
+                return {'status': 'unavailable', 'reason': 'Import the workbook first.'}
+            with closing(self.connect()) as db:
+                asset = db.execute('SELECT area FROM assets WHERE id=?', (asset_id,)).fetchone()
+                if not asset:
+                    return {'status': 'unavailable', 'reason': 'Unknown workbook asset.'}
+                report = json.loads(db.execute('SELECT payload FROM metadata').fetchone()[0])
+                rows = []
+                for record in db.execute("SELECT payload FROM records WHERE sheet='weather_daily_2025' ORDER BY at"):
+                    row = json.loads(record['payload'])
+                    if row['city'] in {asset['area'], 'ALL_CITIES_SYNTHETIC'}:
+                        rows.append({'date': row['date'], **{key: _number(row.get(key))
+                                    for key in ('temperature_max_c', 'temperature_min_c', 'rainfall_mm')}})
+        source = f'workbook:{report["sha256"][:12]}:weather_daily_2025'
+        result = weather_prediction(rows, source, asset['area'])
+        result['coverage'] = 'Workbook weather observations are shared across sample cities.'
+        return result
 
     def evidence(self, query, role):
         if role not in {'admin', 'planner', 'operator', 'staff', 'field_coordinator'}:

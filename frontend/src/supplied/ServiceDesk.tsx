@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import './service-desk.css'
+import WeatherForecast, { type WeatherPrediction } from './WeatherForecast'
 
 type Citation = {source_id:string; text:string; citation:string; kind:string}
 type Case = {
@@ -16,7 +17,7 @@ type Case = {
 type Area = {area:string; feeders:number; transformers:number; services:number; mapping_conflicts:number; historical_complaints:number; reported_overload_alerts:number; assets:{id:string; kind:string; capacity:number; unit:string}[]}
 type Report = {active:boolean; source?:string; assets?:number; services?:number; hourly_readings?:number; mapping_conflict_count?:number; history_end?:string}
 type Context = {role:string; sample_service:string; sample_location:string; workbook:Report; technicians:{id:string; name:string}[]}
-type Forecast = {asset_id:string; as_of:string; capacity:number; capacity_unit:string; utilization_comparable:boolean; horizons:{horizon:string; predicted_peak_kw:number; peak_utilization_pct:number|null; risk:string}[]; values:{date:string; peak_kw:number; upper_kw:number; lower_kw:number}[]; holdout_mae_kw:number; recent_average_mae_kw:number; uncertainty:string; limitations:string[]}
+type Forecast = {asset_id:string; as_of:string; capacity:number; capacity_unit:string; utilization_comparable:boolean; horizons:{horizon:string; predicted_peak_kw:number; peak_utilization_pct:number|null; risk:string}[]; values:{date:string; peak_kw:number; upper_kw:number; lower_kw:number}[]; holdout_mae_kw:number; recent_average_mae_kw:number; uncertainty:string; limitations:string[]; weather_forecast?:WeatherPrediction}
 const csrf = () => decodeURIComponent(document.cookie.split('; ').find(part=>part.startsWith('gridsense_csrf='))?.split('=')[1]??'')
 async function call<T>(path:string, method='GET', body?:unknown):Promise<T>{
   const headers:Record<string,string> = {Accept:'application/json'}
@@ -67,7 +68,7 @@ export default function ServiceDesk({role}:{role:string}){
       {currentArea&&<div className="sd-forecast"><h3>{currentArea.area} · distribution</h3><p>{currentArea.assets.filter(item=>item.kind==='feeder').map(item=>item.id).join(', ')} → {currentArea.assets.filter(item=>item.kind==='transformer').map(item=>item.id).join(', ')} → {currentArea.services} service records</p>
         <p className="sd-muted">{currentArea.historical_complaints} historical complaints · {currentArea.reported_overload_alerts} reported alerts linked by asset ID</p>
         {technical&&<><div className="sd-inline"><label>Forecast asset<select aria-label="Forecast asset" value={asset} onChange={event=>{setAsset(event.target.value);setForecast(null)}}>{currentArea.assets.map(item=><option key={item.id} value={item.id}>{item.id} · {item.capacity} {item.unit}</option>)}</select></label><button disabled={busy||!asset} onClick={()=>void predict()}>Calculate forecast</button></div>
-        {forecast&&<><p className="sd-muted">Daily peak kW forecast after {forecast.as_of}; historical simulation. Holdout MAE {forecast.holdout_mae_kw} kW · recent-average baseline {forecast.recent_average_mae_kw} kW.</p><div className="sd-stats">{forecast.horizons.map(item=><div key={item.horizon}><span>{item.horizon}</span><strong>{item.predicted_peak_kw} kW</strong><span>{item.peak_utilization_pct==null?'Utilization needs power factor':`${item.peak_utilization_pct}% of rated capacity`} · {item.risk.replaceAll('_',' ')}</span></div>)}</div><ForecastChart forecast={forecast}/><p className="sd-muted">{forecast.uncertainty} {forecast.limitations.join(' ')}</p></>}
+        {forecast&&<><p className="sd-muted">Daily peak kW forecast after {forecast.as_of}; historical simulation. Holdout MAE {forecast.holdout_mae_kw} kW · recent-average baseline {forecast.recent_average_mae_kw} kW.</p><div className="sd-stats">{forecast.horizons.map(item=><div key={item.horizon}><span>{item.horizon}</span><strong>{item.predicted_peak_kw} kW</strong><span>{item.peak_utilization_pct==null?'Utilization needs power factor':`${item.peak_utilization_pct}% of rated capacity`} · {item.risk.replaceAll('_',' ')}</span></div>)}</div><ForecastChart forecast={forecast}/><WeatherForecast prediction={forecast.weather_forecast}/><p className="sd-muted">{forecast.uncertainty} {forecast.limitations.join(' ')}</p></>}
         </>}
       </div>}
     </details>}

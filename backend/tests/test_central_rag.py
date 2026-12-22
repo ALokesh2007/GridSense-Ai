@@ -1,6 +1,7 @@
 from backend.app.central_evidence import evidence_chunks
 from backend.app.data_factory import create_data_service
-from backend.app.retrieval import Chunk, DocumentStore
+from backend.app.rag.ingestion import Chunk
+from backend.app.rag.retriever import DocumentStore
 
 
 def test_network_snapshot_is_asset_scoped_and_cited(monkeypatch):

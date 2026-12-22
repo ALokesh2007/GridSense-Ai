@@ -9,7 +9,7 @@ import re
 from datetime import date
 
 from .area_groups import group_by_area
-from .retrieval import Chunk
+from .rag.ingestion import Chunk
 from .safety import mask_pii
 
 NETWORK_ROLES = {'admin', 'planner', 'operator'}

@@ -39,9 +39,9 @@ def test_live_agents_database_rag_and_stale_review(host):
         first=settled(client,case_id)
         events=client.get(f'/api/cases/{case_id}/events').json()['items']
         kinds={e['kind'] for e in events}
-        assert {'rag.retrieved','agent.requested','agent.completed','agent.reconciled','tool.completed','coordinator.decided','run.completed'}<=kinds
-        assert any(e['sender']=='demand_network' and e['recipient']=='consumer_field' for e in events)
-        assert any(e['sender']=='consumer_field' and e['recipient']=='demand_network' for e in events)
+        assert {'rag.retrieved','agent.requested','agent.completed','agent.reconciled','tool.completed','rag.validated','run.completed'}<=kinds
+        assert any(e['sender']=='central_rag' and e['recipient']=='consumer_field' for e in events)
+        assert any(e['sender']=='consumer_field' and e['recipient']=='central_rag' for e in events)
         assert [e['sequence'] for e in events]==sorted({e['sequence'] for e in events})
         cursor=events[-1]['sequence']
         assert not client.get(f'/api/cases/{case_id}/events?after={cursor}').json()['items']
@@ -77,8 +77,8 @@ def test_persistence_replay_and_no_duplicate_generation(host):
     assert first['status']=='review_required'
     workflow.process_once()
     assert workflow.get(case['id'])['generation']==1
-    from backend.app.workflow import CaseWorkflow
-    reopened=CaseWorkflow(host.state.coordinator,host.state.operations,host.state.workspace,host.state.store)
+    from backend.app.orchestration.workflow import CaseWorkflow
+    reopened=CaseWorkflow(host.state.rag_engine,host.state.operations,host.state.workspace,host.state.store)
     assert reopened.get(case['id'])['result']==first['result']
     assert reopened.events(case['id'])
     reopened.close()

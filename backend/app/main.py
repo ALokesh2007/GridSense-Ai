@@ -10,14 +10,15 @@ from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
-from .agents import CoordinatorAgent
+from .rag.rag_engine import RAGEngine
 from .communication import draft_update
 from .data_factory import create_data_service
 from .operations import AuthService, CSRF_COOKIE, OperationsStore, SESSION_COOKIE, draft_is_safe, role_to_ai
-from .retrieval import Chunk, DocumentStore, IngestionError
-from .tools import RestrictedToolRegistry
+from .rag.ingestion import Chunk, IngestionError
+from .rag.retriever import DocumentStore
+from .agents.agent_tools import RestrictedToolRegistry
 from .workspace import WorkspaceError, WorkspaceStore
-from .workflow import CaseWorkflow
+from .orchestration.workflow import CaseWorkflow
 
 
 class LiveCaseCreate(BaseModel):
@@ -101,7 +102,6 @@ def create_app() -> FastAPI:
     store.add(Chunk("OUT-001", "Outage procedure", "2026.1", "2026-03-01", "page 2", "Only authorised staff may approve switching, dispatch, public communication, or restoration confirmation.", "outage-procedure"))
     store.add(Chunk("COMMS-001", "Communication guidelines", "2026.1", "2026-03-05", "page 1", "Use masked personal information and label drafts; do not claim an unverified restoration.", "communication"))
     data_service = create_data_service()
-    coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
     auth = AuthService()
     operations = OperationsStore()
     if hasattr(data_service, 'analytics'):
@@ -112,11 +112,9 @@ def create_app() -> FastAPI:
         from .integration import IntegratedData, seed_operational_reports
         seed_operational_reports(operations, data_service.analytics)
         data_service = IntegratedData(data_service.analytics, operations, workspace)
-        coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
     else:
         from .operational_data import OperationalEvidence
         data_service = OperationalEvidence(data_service, operations, workspace)
-        coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
     from .central_evidence import evidence_chunks
     from .workbook_data import WorkbookData
     workbook_data = WorkbookData(os.getenv('GRID_SENSE_WORKBOOK_DB'))
@@ -130,7 +128,8 @@ def create_app() -> FastAPI:
         from .matching import _embedding_model
         if _embedding_model() is None:
             raise RuntimeError('Local embedding model is required but unavailable')
-    workflow = CaseWorkflow(coordinator, operations, workspace, store)
+    engine = RAGEngine(store, RestrictedToolRegistry(data_service=data_service, workbook=workbook_data))
+    workflow = CaseWorkflow(engine, operations, workspace, store)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -140,7 +139,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title="GridSense AI Assistant", version="0.2.0", lifespan=lifespan)
     app.state.workflow = workflow
-    app.state.store, app.state.coordinator = store, coordinator
+    app.state.store, app.state.rag_engine = store, engine
     app.state.auth, app.state.operations = auth, operations
     app.state.workspace = workspace
 
@@ -190,7 +189,7 @@ def create_app() -> FastAPI:
         return authorized(request, "admin", "manager", "engineer")
 
     from .service_desk import create_router as create_service_desk_router
-    app.include_router(create_service_desk_router(authorized, operations, workspace, store, workbook_data, auth, audit))
+    app.include_router(create_service_desk_router(authorized, operations, workspace, engine, workbook_data, auth, audit))
     app.state.workbook_data = workbook_data
 
     @app.get('/api/datasets/workbook')
@@ -218,12 +217,12 @@ def create_app() -> FastAPI:
     def workbook_forecast(asset_id: str, request: Request):
         authorized(request, 'admin','manager','engineer')
         try:
-            return workbook_data.forecast(asset_id)
+            return {**workbook_data.forecast(asset_id), 'weather_forecast': workbook_data.weather(asset_id)}
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
     @app.get("/health")
-    def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "embedding_model": os.getenv('GRID_SENSE_EMBEDDING_MODEL') or None, "central_rag": "hybrid policy and structured evidence", "data_service": type(getattr(data_service, "data", data_service)).__name__, "evidence_adapter": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session", "deployment_ready": False, "deployment_scope": "synthetic single-host demonstration"}
+    def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "embedding_model": os.getenv('GRID_SENSE_EMBEDDING_MODEL') or None, "central_rag": "hybrid policy and structured evidence", "orchestration": "LangGraph", "vector_store": "Qdrant local", "specialist_agents": ["demand_network", "consumer_field"], "data_service": type(getattr(data_service, "data", data_service)).__name__, "evidence_adapter": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session", "deployment_ready": False, "deployment_scope": "synthetic single-host demonstration"}
 
     @app.post("/api/auth/login")
     def login(payload: LoginRequest, response: Response, http_request: Request):
@@ -577,14 +576,14 @@ def create_app() -> FastAPI:
     def chat(request: ChatRequest, http_request: Request):
         user = authorized(http_request, "admin", "manager", "engineer", "support")
         try:
-            return coordinator.run(request.question, role_to_ai(user["role"]))
+            return engine.run(request.question, role_to_ai(user["role"]))
         except (KeyError, ValueError):
             raise HTTPException(422, 'Requested asset or forecast data unavailable')
 
     @app.post("/api/retrieval/search")
     def search(request: SearchRequest, http_request: Request):
         user = authorized(http_request, "admin", "manager", "engineer", "support")
-        return store.search(request.query, request.top_k, role_to_ai(user['role']))
+        return engine.retrieve(request.query, role_to_ai(user['role']), top_k=request.top_k)
 
     @app.post("/api/documents/upload")
     async def upload(http_request: Request, file: UploadFile = File(...)):
