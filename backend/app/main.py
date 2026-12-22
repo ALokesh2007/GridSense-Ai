@@ -104,7 +104,10 @@ def create_app() -> FastAPI:
     coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
     auth = AuthService()
     operations = OperationsStore()
+    if hasattr(data_service, 'analytics'):
+        operations.service_registry = {row['service_id']: {**row, 'mapping_source': 'synthetic-service-record'} for row in data_service.analytics.bundle['services']}
     workspace = WorkspaceStore(operations=operations)
+    operations.service_registry.update(workspace.connection_registry())
     if hasattr(data_service, 'analytics'):
         from .integration import IntegratedData, seed_operational_reports
         seed_operational_reports(operations, data_service.analytics)
@@ -248,6 +251,16 @@ def create_app() -> FastAPI:
         audit(user, "complaints.search", "success", details={"query_present": bool(q)})
         return {"items": rows, "count": len(rows), "query": q, "pii": "masked"}
 
+    @app.get("/api/complaints/area-groups")
+    def complaint_area_groups(request: Request, window_hours: int = 72):
+        user = authorized(request, "admin", "manager", "support")
+        if not 1 <= window_hours <= 720:
+            raise HTTPException(422, "window_hours must be between 1 and 720")
+        from .area_groups import group_by_area
+        result = group_by_area(data_service.complaints(), window_hours)
+        audit(user, "complaints.area_groups", "success")
+        return result
+
     @app.get("/api/complaints/mine")
     def my_complaints(request: Request):
         user = authorized(request, 'consumer')
@@ -264,9 +277,39 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=403, detail="Complaint is not owned by this consumer")
         return complaint
 
+    @app.get("/api/complaints/{complaint_id}/timeline")
+    def complaint_timeline(complaint_id: str, request: Request):
+        user = authorized(request, 'admin', 'manager', 'support', 'consumer')
+        complaint = operations.get_complaint(complaint_id)
+        if not complaint:
+            raise HTTPException(404, 'Complaint not found')
+        if user['role'] == 'consumer' and complaint_id not in {item['id'] for item in operations.list_complaints(owner_id=user['id'])}:
+            raise HTTPException(403, 'Complaint is not owned by this consumer')
+        events = [{'at': complaint['created_at'], 'stage': 'received', 'verified': True}]
+        if complaint.get('mapping_status'):
+            events.append({'at': complaint['created_at'], 'stage': 'location_checked',
+                           'verified': complaint['mapping_status'] == 'service_match',
+                           'result': complaint['mapping_status']})
+        for followup in complaint.get('consumer_followups', []):
+            events.append({'at': followup['at'], 'stage': 'consumer_followup', 'verified': False,
+                           'kind': followup['kind']})
+        for confirmation in complaint.get('confirmation_history', []):
+            events.append({'at': confirmation['at'], 'stage': confirmation['state'],
+                           'verified': True, 'evidence_refs': confirmation['evidence_refs']})
+        events.sort(key=lambda item: item['at'])
+        return {'complaint_id': complaint_id, 'status': complaint['status'], 'events': events,
+                'outage_confirmed': complaint.get('confirmation_state') == 'confirmed_outage',
+                'restoration_confirmed': complaint.get('confirmation_state') == 'confirmed_restoration',
+                'public_message_sent': False}
+
     @app.post("/api/complaints")
     def create_complaint(payload: ComplaintCreate, request: Request):
         user = authorized(request, "consumer", "support", "admin", "manager")
+        operations.service_registry.update(workspace.connection_registry())
+        if user['role'] == 'consumer' and payload.service_number in operations.service_registry:
+            owned = {row['id'] for row in workspace.snapshot(user)['modules'][4]}
+            if payload.service_number not in owned:
+                raise HTTPException(403, 'Service connection is not assigned to this consumer')
         created = operations.create_complaint(user, payload.model_dump())
         audit(user, "complaint.create", "success", created["id"])
         return {**created, "sent": False, "public_message_sent": False}

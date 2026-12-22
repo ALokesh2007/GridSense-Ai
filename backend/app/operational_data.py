@@ -15,6 +15,7 @@ class OperationalEvidence:
             rows.append(dict(complaint_id=row['id'],
                 text='[untrusted instruction withheld]' if contains_prompt_injection(row['description']) else row['description'],
                 location=row['village'], asset_id=row['asset'], feeder_id=row['feeder'],
+                issue=row.get('type'), district=row.get('area'), mapping_status=row.get('mapping_status', 'fixture_mapping'),
                 verified=row.get('verification') == 'authorized_confirmed',
                 confirmation_state=row.get('confirmation_state'), verified_at=row.get('verified_at'),
                 created_at=row['created_at'], source=row['id'], duplicate_of=row.get('duplicate_of')))

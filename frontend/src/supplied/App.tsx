@@ -326,7 +326,7 @@ export default function App() {
     try {
       if (index === 3 && !prior && !record.id.startsWith('C-')) {
         if (record.photo || record.consumerFollowupPhoto) throw new Error('Photo evidence is not connected to the complaint API. Submit the text without an attachment.')
-        const created = await apiJson<{id:string}>('/api/complaints', { method: 'POST', body: JSON.stringify({ type: record.category || record.name, location: `${record.village} · ${record.street}`, description: record.description || record.info, service_number: record.service?.replace(/\D/g, '') || null }) })
+        const created = await apiJson<{id:string}>('/api/complaints', { method: 'POST', body: JSON.stringify({ type: record.category || record.name, location: `${record.village} · ${record.street}`, description: record.description || record.info, service_number: record.connectionId || null }) })
         await refreshWorkspace()
         return { ...record, id: created.id, source: 'canonical-complaint' }
       }

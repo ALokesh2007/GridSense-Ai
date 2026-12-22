@@ -227,6 +227,7 @@ class OperationsStore:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
+        self.service_registry: dict[str, dict[str, Any]] = {}
         created = now_iso()
         self.complaints: dict[str, dict[str, Any]] = {
             "C-101": self._complaint("C-101", "consumer", "Low voltage", "Village A", "Market road", "Market", "T-04", "F-12", "Low voltage near market", "0101", "High", created),
@@ -373,12 +374,21 @@ class OperationsStore:
             location = payload["location"]
             village = location.split("·", 1)[0].strip()
             mapping = {"village a": ("T-04", "F-12"), "village b": ("T-03", "F-12"), "village c": ("T-09", "F-08")}
-            asset, feeder = mapping.get(village.lower(), (None, None))
+            service_id = (payload.get("service_number") or "").strip()
+            service = self.service_registry.get(service_id) if service_id else None
+            if service:
+                asset, feeder = service["asset_id"], service["feeder_id"]
+                mapping_status = "service_match" if service["village"].casefold() == village.casefold() else "location_conflict"
+            elif service_id:
+                asset, feeder, mapping_status = None, None, "service_not_found"
+            else:
+                asset, feeder = mapping.get(village.casefold(), (None, None))
+                mapping_status = "area_provisional" if asset else "unmapped"
             priority = "High" if payload["type"].casefold() in {"power cut", "equipment damage", "damaged supply equipment"} else "Medium"
             created = now_iso()
             owner_id = actor["id"] if actor["role"] == "consumer" else "USR-other"
-            row = self._complaint(reference, owner_id, payload["type"], village, mask_pii(location), "Not supplied", asset, feeder, mask_pii(payload["description"]), (payload.get("service_number") or "")[-4:], priority, created)
-            row.update({"masked_name": _masked_name(actor.get("display_name", "consumer")) if actor["role"] == "consumer" else "C•••", "synthetic": False, "evidence_refs": [], "field_evidence": "No field evidence supplied.", "source": "consumer-submission" if actor["role"] == "consumer" else "staff-registration"})
+            row = self._complaint(reference, owner_id, payload["type"], village, mask_pii(location), "Not supplied", asset, feeder, mask_pii(payload["description"]), (service or {}).get('service_last4') or service_id[-4:], priority, created)
+            row.update({"masked_name": _masked_name(actor.get("display_name", "consumer")) if actor["role"] == "consumer" else "C•••", "synthetic": False, "evidence_refs": [], "field_evidence": "No field evidence supplied.", "source": "consumer-submission" if actor["role"] == "consumer" else "staff-registration", "connection_id": service_id if service and service_id.startswith('CON-') else None, "area": service.get('area') if service else None, "division": service.get('division') if service else None, "mapping_status": mapping_status, "mapping_source": service.get('mapping_source') if service else "area-fixture" if asset else None, "mapping_review_required": mapping_status != "service_match"})
             self.complaints[reference] = row
             self._persist_locked()
         return self.public(row)

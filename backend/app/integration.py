@@ -14,7 +14,8 @@ class IntegratedData(MLDataAdapter):
         canonical = [dict(complaint_id=r['id'], text='[untrusted instruction withheld]' if contains_prompt_injection(r['description']) else r['description'], location=r['village'],
                      asset_id=r['asset'], feeder_id=r['feeder'], verified=r.get('verification') == 'authorized_confirmed',
                      confirmation_state=r.get('confirmation_state'), verified_at=r.get('verified_at'),
-                     created_at=r['created_at'], duplicate_of=r.get('duplicate_of'),
+                     created_at=r['created_at'], duplicate_of=r.get('duplicate_of'), issue=r.get('type'), district=r.get('area'),
+                     mapping_status=r.get('mapping_status', 'fixture_mapping'),
                      source=r['id']) for r in self.operations.list_complaints()]
         return canonical + (self.workspace.agent_complaints() if self.workspace else [])
 

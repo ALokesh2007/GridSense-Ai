@@ -197,18 +197,16 @@ class WorkspaceStore:
             for complaint in self.operations.list_complaints(owner_id=owner_id):
                 if role == "technician" and complaint["id"] not in task_refs:
                     continue
-                if role == "consumer" and complaint.get("service_last4") != "4281":
-                    continue
                 entry = {
                     "id": complaint["id"], "name": complaint["type"],
-                    "area": complaint.get("village") or "Unknown", "info": complaint.get("description") or "",
+                    "area": complaint.get("area") or complaint.get("village") or "Unknown", "info": complaint.get("description") or "",
                     "status": complaint.get("status") or "Unverified", "category": complaint["type"],
                     "village": complaint.get("village") or "", "street": complaint.get("street") or "",
                     "feeder": complaint.get("feeder") or "", "transformer": complaint.get("asset") or "",
                     "service": "••••" + (complaint.get("service_last4") or ""),
                     "description": complaint.get("description") or "", "priority": complaint.get("priority") or "Routine",
                     "date": (complaint.get("created_at") or "")[:10], "evidence": complaint.get("field_evidence") or "",
-                    "source": "canonical-complaint", "connectionId": "CON-531" if role == "consumer" else "",
+                    "source": "canonical-complaint", "connectionId": complaint.get('connection_id') or "",
                     "consumerFollowup": "\n".join(
                         f"{item.get('at', '')[:16]} · {item.get('kind', '')}: {item.get('note', '')}"
                         for item in complaint.get("consumer_followups", [])
@@ -321,6 +319,23 @@ class WorkspaceStore:
         asset = json.loads(row["payload"])
         return all(asset.get(key) and asset[key] == record.get(key) for key in ("area", "village", "street"))
 
+    def connection_registry(self) -> dict[str, dict]:
+        """Current sample service-to-network mapping, separate from the ML asset namespace."""
+        with self._lock:
+            rows = self._db.execute('SELECT payload FROM workspace_records WHERE module=4').fetchall()
+        registry = {}
+        for item in rows:
+            connection = json.loads(item['payload'])
+            if connection.get('feeder') and connection.get('transformer') and connection.get('village'):
+                registry[connection['id']] = {
+                    'asset_id': 'workspace:' + connection['transformer'],
+                    'feeder_id': 'workspace:' + connection['feeder'],
+                    'village': connection['village'], 'area': connection.get('area'),
+                    'division': connection.get('division'), 'service_last4': (connection.get('service') or '')[-4:],
+                    'mapping_source': 'workspace-connection-record',
+                }
+        return registry
+
     def agent_complaints(self) -> list[dict]:
         """Read-only, source-labelled complaints for the consumer-field agent."""
         with self._lock:
@@ -333,6 +348,7 @@ class WorkspaceStore:
                 "complaint_id": row["id"], "text": "[untrusted instruction withheld]" if contains_prompt_injection(text) else text,
                 "location": row.get("village") or row.get("area"),
                 "asset_id": _agent_asset(row.get("transformer")), "feeder_id": _agent_asset(row.get("feeder")),
+                "issue": row.get("category"), "district": row.get("area"), "mapping_status": "workspace_mapping",
                 "created_at": row.get("date"), "verified": False, "duplicate_of": None,
                 "source": f"workspace:3:{row['id']}", "simulated": True,
             })
