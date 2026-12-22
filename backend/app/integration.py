@@ -48,6 +48,32 @@ def seed_operational_reports(operations, analytics):
         operations._persist_locked()
 
 
+def inspection_plan(operations, analytics):
+    """Rank draft jobs and suggest only available, skill-matched fixture crews."""
+    crews = [e for e in analytics.events if e['kind'] == 'crew']
+    ranked = []
+    suggested = set()
+    for task in operations.priority_tasks():
+        village = task['location'].split(' · ', 1)[0]
+        skill = task.get('skills', '').lower()
+        options = [c for c in crews if c['status'] == 'available' and c['skill'] == skill and c['crew_id'] not in suggested]
+        options.sort(key=lambda c: (c['base_village'] != village, c['crew_id']))
+        chosen = options[0] if options else None
+        if chosen:
+            suggested.add(chosen['crew_id'])
+        ranked.append({'task_id': task['id'], 'asset_id': task['asset'], 'location': task['location'],
+                       'urgency': task['urgency'], 'critical_service': task.get('critical_service', False),
+                       'interruption_duration_minutes': task.get('interruption_duration_minutes') if task.get('duration_verified') else None,
+                       'required_skill': task.get('skills'), 'suggested_crew_id': chosen['crew_id'] if chosen else None,
+                       'crew_availability': chosen['status'] if chosen else 'no matching available crew',
+                       'crew_base_village': chosen['base_village'] if chosen else None,
+                       'evidence_refs': [task.get('source') or task['id']] + ([chosen['event_id']] if chosen else []),
+                       'review_required': True})
+    return {'items': ranked, 'simulated': True, 'draft_only': True, 'crew_assigned': False,
+            'dispatch_requested': False, 'ranking_basis': ['critical service', 'urgency', 'verified duration', 'priority score'],
+            'limitations': ['Crew skills and availability are synthetic snapshots; staff must verify before assignment.']}
+
+
 @lru_cache(maxsize=4)
 def network_cards(analytics):
     rows = []

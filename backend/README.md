@@ -39,6 +39,8 @@ required. These settings do not replace server-side authentication: the
 operations host must derive identity and authorize AI/ML routes from its session.
 ## Operations session
 
+For the PS03 demonstration, support can search complaint wording across English, Telugu and Romanised Telugu using limited local alias-normalised TF-IDF signals via `GET /api/complaints?q=...`. Results remain separate tickets. Staff can get a source-labelled English or simple Telugu template through `GET /api/complaints/{id}/draft-update?language=en|te`; it is never sent automatically. Admin, manager and engineer can inspect `GET /api/field/plan` for ranked draft inspections with synthetic skill/availability matched crew suggestions. No crew is assigned or dispatched.
+
 The integrated host exposes local-session operations routes for complaints,
 field observations, review decisions, admin users and audit records. Login with
 `POST /api/auth/login`; the server sets an opaque HttpOnly cookie and enforces

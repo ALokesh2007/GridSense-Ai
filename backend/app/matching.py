@@ -2,24 +2,26 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 from typing import Iterable
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 
 TELUGU_ALIASES = {
     "కరెంట్": "power", "విద్యుత్": "power", "పవర్": "power", "లేదు": "no",
-    "వోల్టేజ్": "voltage", "తక్కువ": "low", "ట్రాన్స్‌ఫార్మర్": "transformer",
+    "వోల్టేజ్": "voltage", "తక్కువ": "low", "మార్కెట్": "market", "దగ్గర": "near", "ఉంది": "present", "ట్రాన్స్‌ఫార్మర్": "transformer",
     "ట్రాన్స్ఫార్మర్": "transformer", "ఫిర్యాదు": "complaint", "పని": "work",
 }
 ROMAN_ALIASES = {
     "karent": "power", "current": "power", "vidyut": "power", "power": "power",
     "ledu": "no", "ledhu": "no", "voltage": "voltage", "takkuva": "low",
     "thakkuva": "low", "transformer": "transformer", "complaint": "complaint",
-    "ooru": "village", "gramam": "village",
+    "ooru": "village", "gramam": "village", "daggara": "near", "undi": "present",
 }
 
 
 def language_of(text: str) -> str:
     if re.search(r"[\u0C00-\u0C7F]", text):
         return "te"
-    if any(w in ROMAN_ALIASES for w in re.findall(r"[a-z]+", text.lower())):
+    if any(w in {"karent", "vidyut", "ledu", "ledhu", "takkuva", "thakkuva", "ooru", "gramam"} for w in re.findall(r"[a-z]+", text.lower())):
         return "te-Latn"
     return "en"
 
@@ -33,18 +35,26 @@ def canonical_tokens(text: str) -> set[str]:
 
 
 def complaint_matches(query: str, records: Iterable[dict], limit: int = 5, query_location: str | None = None, query_asset_id: str | None = None) -> list[dict]:
+    records = list(records)
     q = canonical_tokens(query)
+    normalized = [" ".join(sorted(tokens)) for tokens in [q, *(canonical_tokens(r.get("text", "")) for r in records)]]
+    try:
+        vectors = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 4)).fit_transform(normalized)
+        similarities = cosine_similarity(vectors[0:1], vectors[1:]).ravel()
+    except ValueError:
+        similarities = [0.0] * len(records)
     out = []
-    for record in records:
+    for record, semantic in zip(records, similarities):
         r = canonical_tokens(record.get("text", ""))
         overlap = len(q & r) / max(1, len(q | r))
         sequence = SequenceMatcher(None, " ".join(sorted(q)), " ".join(sorted(r))).ratio()
-        score = round(0.65 * overlap + 0.35 * sequence, 3)
+        score = round(0.4 * overlap + 0.2 * sequence + 0.4 * float(semantic), 3)
         if score < 0.18:
             continue
         item = dict(record)
         item["language"] = language_of(record.get("text", ""))
         item["similarity_score"] = score
+        item["similarity_method"] = "alias-normalized character n-gram TF-IDF; limited vocabulary"
         item["same_asset"] = bool(query_asset_id) and record.get("asset_id") == query_asset_id
         item["same_location"] = bool(query_location) and record.get("location") == query_location
         item["merge_allowed"] = False

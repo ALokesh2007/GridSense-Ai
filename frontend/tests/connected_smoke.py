@@ -1,5 +1,6 @@
 """Real local browser flow. Requires start-backend.ps1 and Vite, no route mocks."""
 from playwright.sync_api import sync_playwright, expect
+import re
 expect.set_options(timeout=120000)
 
 with sync_playwright() as p:
@@ -27,10 +28,19 @@ with sync_playwright() as p:
             page.get_by_role('button',name='Calculate scenario').click()
             expect(page.get_by_text('HIGH scenario risk',exact=True)).to_be_visible()
         if role == 'manager':
+            page.get_by_role('navigation').get_by_role('button',name='Field operations',exact=True).click()
+            expect(page.get_by_text('Inspection and crew review plan',exact=True)).to_be_visible()
+            expect(page.get_by_text('CREW-',exact=False).first).to_be_visible()
             page.get_by_role('navigation').get_by_role('button',name='AI evidence assistant',exact=True).click()
             page.get_by_label('Your question',exact=True).fill('F-12 forecast complaints and field evidence')
             page.get_by_role('button',name='Ask assistant',exact=True).click()
             expect(page.get_by_text('Coordinator response',exact=True)).to_be_visible()
+        if role == 'support':
+            page.get_by_role('button',name='Prepare cautious draft').click()
+            expect(page.get_by_text('Draft sources:',exact=False)).to_be_visible()
+            page.get_by_label('Draft language').select_option('te')
+            page.get_by_role('button',name='Prepare cautious draft').click()
+            expect(page.get_by_label('Draft text')).to_have_value(re.compile('నిర్ధారించబడలేదు'))
         page.screenshot(path='../runtime/'+role+'.png',full_page=True)
         page.get_by_role('button',name='Sign out',exact=True).click()
         expect(page.get_by_label('Username',exact=True)).to_be_visible()
