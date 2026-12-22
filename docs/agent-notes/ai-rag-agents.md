@@ -10,11 +10,12 @@
 - `backend/app/main.py`: FastAPI chat, retrieval and upload contracts.
 - `backend/app/agents.py`: coordinator, demand/network agent and consumer/field agent.
 - `backend/app/tools.py`: server-side allow-listed tools with Pandas calculations and synthetic F-12 fixture.
+- `backend/app/data.py`: parameterised SQLite schema and named data services; no model SQL.
 - `backend/app/retrieval.py`: cited local retrieval and PDF/DOCX/TXT/CSV/XLSX ingestion.
 - `backend/app/matching.py`: English, Telugu and Romanised Telugu matching signal with no automatic cross-asset merge.
 - `backend/app/safety.py`: prompt-injection/action guard and PII masking.
 - `backend/app/provider.py`: optional Gemini REST adapter; no-key mode is default.
-- `backend/tests/test_ai_rag_agents.py`: safety, citations, restrictions, multilingual matching, stale evidence and upload tests.
+- `backend/tests/test_ai_rag_agents.py`, `backend/tests/test_prompt_matrix.py`: safety, citations, restrictions, multilingual matching, stale/conflicting evidence, F-12 and 28 prompt cases.
 - `requirements.txt`, `.env.example`, `backend/README.md`.
 
 ## API contracts
@@ -29,7 +30,7 @@
 
 Command: `python -m pytest -q`
 
-Result: **7 passed** on 2026-12-22. This covers no-key local operation, citations, restricted tool access, Telugu/Romanised Telugu matching, similar text at different assets, stale rules, prompt injection, false restoration claims, PII masking and unsupported uploads.
+Result: **38 passed** on 2026-12-22. This covers no-key local operation, citations, restricted tool access, SQLite/Pandas calculations, 24h/7d/30d forecasts, Telugu/Romanised Telugu matching, similar text at different assets, stale/conflicting rules, prompt injection, false restoration claims, PII masking, unsupported uploads, optional-provider fallback, and all 28 prompt cases.
 
 ## Provider setup
 

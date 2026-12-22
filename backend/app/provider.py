@@ -5,6 +5,12 @@ import os
 import urllib.error
 import urllib.request
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 
 class OptionalProvider:
     def __init__(self, provider: str | None = None, api_key: str | None = None):

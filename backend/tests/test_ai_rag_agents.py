@@ -3,6 +3,7 @@ from backend.app.agents import CoordinatorAgent
 from backend.app.retrieval import Chunk, DocumentStore, IngestionError
 from backend.app.tools import RestrictedToolRegistry
 from backend.app.matching import complaint_matches, language_of
+from backend.app.provider import OptionalProvider
 
 
 @pytest.fixture
@@ -59,3 +60,10 @@ def test_unsupported_upload_is_rejected(coordinator):
 def test_pii_is_masked(coordinator):
     result = coordinator.run("Check account number 123456789 and email a@b.com")
     assert "123456789" not in result["answer"]
+
+
+def test_optional_provider_is_explicit_and_no_key_is_safe():
+    provider = OptionalProvider(provider="none", api_key=None)
+    assert provider.enabled is False
+    with pytest.raises(RuntimeError, match="disabled"):
+        provider.generate("hello")

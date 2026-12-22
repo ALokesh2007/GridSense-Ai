@@ -32,7 +32,7 @@ def canonical_tokens(text: str) -> set[str]:
     return {ROMAN_ALIASES.get(w, w) for w in words}
 
 
-def complaint_matches(query: str, records: Iterable[dict], limit: int = 5) -> list[dict]:
+def complaint_matches(query: str, records: Iterable[dict], limit: int = 5, query_location: str | None = None, query_asset_id: str | None = None) -> list[dict]:
     q = canonical_tokens(query)
     out = []
     for record in records:
@@ -45,8 +45,10 @@ def complaint_matches(query: str, records: Iterable[dict], limit: int = 5) -> li
         item = dict(record)
         item["language"] = language_of(record.get("text", ""))
         item["similarity_score"] = score
-        item["same_asset"] = bool(record.get("asset_id")) and record.get("asset_id") in query
-        item["merge_allowed"] = False
+        item["same_asset"] = bool(query_asset_id) and record.get("asset_id") == query_asset_id
+        item["same_location"] = bool(query_location) and record.get("location") == query_location
+        item["merge_allowed"] = bool(item["same_asset"] and item["same_location"] and record.get("verified"))
+        item["asset_guard"] = "location and asset must match; similarity is not proof"
         item["review_signal"] = "text similarity only"
         out.append(item)
     return sorted(out, key=lambda x: x["similarity_score"], reverse=True)[:limit]

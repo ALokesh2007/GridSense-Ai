@@ -25,3 +25,10 @@ Responses separate `verified_data`, `calculations`, `predictions`, and
 English, Telugu and Romanised Telugu complaints is only a review signal; a
 location/asset mismatch prevents an automatic merge. No result claims a live
 grid state.
+
+The controlled tools read named operations from an in-memory SQLite database
+seeded with labelled synthetic F-12 records and use Pandas for calculations.
+They do not accept model-generated SQL. Set `GRID_SENSE_MAX_UPLOAD_MB` to alter
+the upload limit. If `GRID_SENSE_LLM_PROVIDER=gemini`, the optional provider
+adapter reads `.env` and uses grounded citations; errors fall back to the local
+answer path.
