@@ -95,6 +95,24 @@ function Answer({ result }) {
       <Panel title="Retrieved evidence" subtitle="Source identity, version, date and page/row">
         <Citations evidence={result.evidence} />
       </Panel>
+      {result.case_brief && <Panel title={`${result.case_brief.asset_id} case decision path`} subtitle="Live synthetic records · calculations · policy gates · draft actions">
+        <h3>Network forecast</h3>
+        <p>Typical peak {result.case_brief.network.typical_peak_pct ?? 'Unknown'}% → predicted 24h peak {result.case_brief.network.predicted_24h_peak_pct ?? 'Unknown'}% · {result.case_brief.network.risk} risk · uncertainty ±{result.case_brief.network.uncertainty_points ?? 'Unknown'} points.</p>
+        <p className="subtle">Peak: {result.case_brief.network.peak_at || 'Unknown'} · Forecast source: {result.case_brief.network.forecast_source || 'Unavailable'}</p>
+        <h3>Mapped complaints</h3>
+        <p>{result.case_brief.complaints.report_count} reports ({result.case_brief.complaints.unverified_count} unverified); confirmed outage records: {result.case_brief.complaints.confirmed_outage_count}; confirmed restoration records: {result.case_brief.complaints.confirmed_restoration_count}.</p>
+        <ul className="evidence-list">{result.case_brief.complaints.groups.map(g=><li key={g.location+'-'+g.asset_id}>{g.location} / {g.asset_id}: {g.reports} reports</li>)}</ul>
+        <p>Separate other-feeder reports: {result.case_brief.complaints.separate_other_feeder_refs.join(', ') || 'None'}</p>
+        <h3>Coverage and field contradiction</h3>
+        <p>Planned maintenance: {result.case_brief.maintenance.planned.map(m=>m.source+' covers '+(m.actual_coverage || [m.village]).join(', ')).join('; ') || 'No matching notice'}.</p>
+        <p>Outside notice coverage: {result.case_brief.maintenance.coverage_gaps.join(', ') || 'None identified'}.</p>
+        <p>Field note {result.case_brief.field.evidence_id || 'Unavailable'} inspected {result.case_brief.field.inspected_asset_id || 'Unknown'}; suggested asset {result.case_brief.field.suggested_asset_id || 'Unknown'}; {result.case_brief.field.verification}.</p>
+        <h3>Staff review gates</h3>
+        <ul className="evidence-list">{result.case_brief.review_reasons.map(r=><li key={r}>{r}</li>)}</ul>
+        <h3>Draft inspection and communication</h3>
+        <ol>{result.case_brief.recommended_actions.map(a=><li key={a.order}>{a.draft} <span className="subtle">Sources: {a.evidence_refs.join(', ') || 'None'}</span></li>)}</ol>
+        {Object.entries(result.case_brief.communication_drafts).map(([language,d])=>d && <p key={language}><strong>{language === 'te' ? 'Telugu' : 'English'} draft:</strong> {d.draft} <span className="subtle">Sources: {d.evidence_refs?.join(', ') || 'None'} · Not sent</span></p>)}
+      </Panel>}
       <Panel title="Agent handoffs and shared evidence" subtitle="Structured read-only findings passed through the coordinator">
         <h3>Handoff trace</h3>
         <Records value={result.handoff_trace} />

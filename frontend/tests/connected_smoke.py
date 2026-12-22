@@ -37,6 +37,10 @@ with sync_playwright() as p:
             expect(page.get_by_text('Coordinator response',exact=True)).to_be_visible()
             expect(page.get_by_text('Agent handoffs and shared evidence',exact=True)).to_be_visible()
             expect(page.get_by_text('Cross-agent findings',exact=True)).to_be_visible()
+            expect(page.get_by_text('F-12 case decision path',exact=True)).to_be_visible()
+            expect(page.get_by_text('Village A / T-04:',exact=False).first).to_be_visible()
+            expect(page.get_by_text('Village B / T-03:',exact=False).first).to_be_visible()
+            expect(page.get_by_text('C-127',exact=False).first).to_be_visible()
         if role == 'support':
             page.get_by_role('button',name='Prepare cautious draft').click()
             expect(page.get_by_text('Draft sources:',exact=False)).to_be_visible()
