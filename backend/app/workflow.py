@@ -129,7 +129,8 @@ class CaseWorkflow:
         sources = {'complaints': state['complaints'], 'tasks': state['tasks'],
                    'workspace': [tuple(row) for row in self.workspace._db.execute('SELECT module,record_id,version FROM workspace_records ORDER BY module,record_id').fetchall()],
                    'rag': [vars(c) for c in self.rag.chunks],
-                   'model_source': getattr(getattr(self.coordinator.tools.data, 'analytics', None), 'bundle', {}).get('as_of')}
+                   'model_source': getattr(getattr(self.coordinator.tools.data, 'analytics', None), 'bundle', {}).get('as_of'),
+                   'workbook_source': getattr(self.rag, 'source_fingerprint', lambda: None)()}
         return hashlib.sha256(encode(sources).encode()).hexdigest()
 
     def process_once(self):

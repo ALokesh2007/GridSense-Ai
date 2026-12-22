@@ -61,6 +61,8 @@ class DocumentStore:
     def search(self, query: str, top_k: int = 5, role: str = 'planner') -> dict:
         with self._lock:
             chunks = list(self.chunks)
+        if 'workbook:' in query.casefold():
+            chunks = [chunk for chunk in chunks if chunk.kind != 'mapping']
         if self.evidence_provider:
             chunks.extend(self.evidence_provider(query, role))
         q = canonical_tokens(query)
@@ -78,6 +80,15 @@ class DocumentStore:
             if score >= 0.08 or not q:
                 scored.append((score, c))
         scored.sort(key=lambda x: (x[0], x[1].effective_date), reverse=True)
+        if 'workbook:' in query.casefold():
+            # Reserve coverage for the asset register, measurements and forecasts
+            # before filling remaining slots with highly ranked historical reports.
+            coverage = ('workbook-mapping', 'workbook-history', 'workbook-forecast', 'workbook-quality',
+                        'workbook-overload_alerts', 'workbook-faults', 'workbook-maintenance')
+            if top_k >= len(coverage):
+                first = [next((item for item in scored if item[1].kind == kind), None) for kind in coverage]
+                chosen = {item[1].source_id for item in first if item is not None}
+                scored = [item for item in first if item is not None] + [item for item in scored if item[1].source_id not in chosen]
         hits = [dict(asdict(c), text=mask_pii(c.text), score=round(s, 3), citation=c.citation()) for s, c in scored[:top_k]]
         stale = [h for h in hits if h["status"] == "stale" or self._stale(h["effective_date"])]
         versions_by_kind: dict[str, set[str]] = {}
@@ -96,6 +107,8 @@ class DocumentStore:
         with self._lock:
             policy_chunks = list(self.chunks)
         for kind in required_kinds:
+            if kind == 'mapping' and 'workbook:' in query.casefold():
+                continue
             policies = [c for c in policy_chunks if c.kind == kind and c.trusted]
             if not policies:
                 missing.append(kind)

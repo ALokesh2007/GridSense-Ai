@@ -339,6 +339,16 @@ class OperationsStore:
         result.pop("service_number", None)
         return result
 
+    @staticmethod
+    def consumer_view(record: dict[str, Any]) -> dict[str, Any]:
+        result = OperationsStore.public(record)
+        journey = result.get('journey')
+        if journey:
+            result['journey'] = {key: journey.get(key) for key in ('stage','version','approved_at')}
+            result['journey']['events'] = [{key: event[key] for key in ('at','stage')} for event in journey['events']]
+            result['journey']['approved_update'] = journey.get('draft') if journey['stage']=='completion_approved' else None
+        return result
+
     def add_audit(self, actor: dict[str, Any], action: str, outcome: str, target: str | None = None, details: dict[str, Any] | None = None) -> dict[str, Any]:
         event = {"at": now_iso(), "actor_id": actor["id"], "actor_role": actor["role"], "action": action, "outcome": outcome, "target": target, "details": details or {}}
         with self._lock:
@@ -360,14 +370,14 @@ class OperationsStore:
                 rows = [row for row in rows if row["id"] in ids]
             else:
                 rows = literal
-        return [self.public(row) for row in rows]
+        return [self.consumer_view(row) if owner_id else self.public(row) for row in rows]
 
     def get_complaint(self, reference: str) -> dict[str, Any] | None:
         with self._lock:
             row = self.complaints.get(reference)
             return self.public(row) if row else None
 
-    def create_complaint(self, actor: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    def create_complaint(self, actor: dict[str, Any], payload: dict[str, Any], route=None) -> dict[str, Any]:
         with self._lock:
             reference = f"C-{self._next_complaint}"
             self._next_complaint += 1
@@ -389,6 +399,11 @@ class OperationsStore:
             owner_id = actor["id"] if actor["role"] == "consumer" else "USR-other"
             row = self._complaint(reference, owner_id, payload["type"], village, mask_pii(location), "Not supplied", asset, feeder, mask_pii(payload["description"]), (service or {}).get('service_last4') or service_id[-4:], priority, created)
             row.update({"masked_name": _masked_name(actor.get("display_name", "consumer")) if actor["role"] == "consumer" else "C•••", "synthetic": False, "evidence_refs": [], "field_evidence": "No field evidence supplied.", "source": "consumer-submission" if actor["role"] == "consumer" else "staff-registration", "connection_id": service_id if service and service_id.startswith('CON-') else None, "area": service.get('area') if service else None, "division": service.get('division') if service else None, "mapping_status": mapping_status, "mapping_source": service.get('mapping_source') if service else "area-fixture" if asset else None, "mapping_review_required": mapping_status != "service_match"})
+            row['journey'] = {'stage': 'staff_review', 'version': 1,
+                              'events': [{'at': created, 'stage': 'staff_review', 'actor': actor['role'], 'note': 'Complaint received in staff queue.'}],
+                              'photos': [], 'draft': None, 'assignee_id': None, 'recommendation': None}
+            if route:
+                route(row)
             self.complaints[reference] = row
             self._persist_locked()
         return self.public(row)
@@ -404,7 +419,7 @@ class OperationsStore:
             row.setdefault("consumer_followups", []).append({"kind": kind, "note": mask_pii(note), "at": at})
             row["updated_at"] = at
             self._persist_locked()
-            return self.public(row)
+            return self.consumer_view(row)
 
     def create_escalation(self, actor: dict[str, Any], complaint: dict[str, Any], draft: str) -> dict[str, Any]:
         with self._lock:

@@ -20,6 +20,8 @@ def _embedding_model():
         cache = Path(os.getenv('GRID_SENSE_EMBEDDING_CACHE') or Path(__file__).resolve().parents[2] / 'runtime' / 'models')
         cache.mkdir(parents=True, exist_ok=True)
         os.environ.setdefault('HF_HOME', str(cache / 'hf'))
+        import torch
+        torch.set_num_threads(max(1, min(16, int(os.getenv('GRID_SENSE_EMBEDDING_THREADS', '2')))))
         from sentence_transformers import SentenceTransformer
         return SentenceTransformer(model_name, cache_folder=str(cache),
                                    local_files_only=os.getenv('GRID_SENSE_EMBEDDING_LOCAL_ONLY') == '1')

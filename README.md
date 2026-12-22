@@ -7,3 +7,5 @@ Run `python -m pip install -r requirements-embeddings.txt`, copy `.env.example` 
 For area-based complaint review, exact service mapping, customer timelines and optional local multilingual embeddings, see `docs/agent-notes/area-complaint-intelligence.md`.
 
 The central RAG now combines cited policy documents with live read-only snapshots of the synthetic asset graph, utilization, recent load, modelled risk, alerts, maintenance, area complaint groups and field observations. See `docs/agent-notes/central-rag.md` for retrieval, role boundaries, and deployment limits.
+
+The supplied electricity workbook now powers an area distribution and forecast desk, with a connected customer → engineer → admin → technician photo → admin completion draft journey. See `docs/agent-notes/workbook-service-desk.md` for source mapping, data-quality findings, roles and setup.

@@ -29,6 +29,7 @@ import Complaints from './Complaints.jsx'
 import { Approvals, Audit, Field } from './Operations.jsx'
 import Assistant from './Assistant.jsx'
 import CaseCenter from './CaseCenter.jsx'
+import ServiceDesk from './supplied/ServiceDesk'
 const icons = {
   overview: LayoutDashboard,
   case: Workflow,
@@ -402,7 +403,7 @@ export default function App() {
             </div>
           )}
           {sessionError && <ErrorText error={sessionError} />}
-          <div className="stack">{routes[route]}</div>
+          <div className="stack">{!demo&&!previewAuth&&<ServiceDesk role={role}/>}{routes[route]}</div>
         </main>
         <footer className="footer">
           <span>GridSense AI · Decision support</span>

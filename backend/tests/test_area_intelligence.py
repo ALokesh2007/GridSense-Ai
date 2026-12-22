@@ -49,7 +49,7 @@ def test_connection_mapping_groups_and_consumer_timeline(monkeypatch):
     snapshot = consumer.get('/api/workspace').json()
     assert any(item['id'] == row['id'] and item['connectionId'] == 'CON-531' for item in snapshot['modules'][3])
     timeline = consumer.get(f"/api/complaints/{row['id']}/timeline").json()
-    assert [event['stage'] for event in timeline['events']] == ['received', 'location_checked']
+    assert [event['stage'] for event in timeline['events']] == ['received', 'location_checked', 'staff_review']
     assert not timeline['outage_confirmed'] and not timeline['restoration_confirmed']
     wrong = consumer.post('/api/complaints', json={**payload, 'service_number': 'CON-542'})
     assert wrong.status_code == 403

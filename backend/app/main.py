@@ -118,7 +118,14 @@ def create_app() -> FastAPI:
         data_service = OperationalEvidence(data_service, operations, workspace)
         coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
     from .central_evidence import evidence_chunks
-    store.evidence_provider = lambda query, role: evidence_chunks(query, role, data_service)
+    from .workbook_data import WorkbookData
+    workbook_data = WorkbookData(os.getenv('GRID_SENSE_WORKBOOK_DB'))
+    store.source_fingerprint = lambda: workbook_data.report().get('sha256')
+    def central_evidence(query, role):
+        if 'workbook:' in query.casefold():
+            return workbook_data.evidence(query, role)
+        return evidence_chunks(query, role, data_service)
+    store.evidence_provider = central_evidence
     if os.getenv('GRID_SENSE_EMBEDDING_REQUIRED') == '1':
         from .matching import _embedding_model
         if _embedding_model() is None:
@@ -181,6 +188,39 @@ def create_app() -> FastAPI:
         # Synthetic ML is decision support.  It is readable by authenticated
         # staff, but never by an unauthenticated standalone caller when mounted.
         return authorized(request, "admin", "manager", "engineer")
+
+    from .service_desk import create_router as create_service_desk_router
+    app.include_router(create_service_desk_router(authorized, operations, workspace, store, workbook_data, auth, audit))
+    app.state.workbook_data = workbook_data
+
+    @app.get('/api/datasets/workbook')
+    def workbook_report(request: Request):
+        authorized(request, 'admin','manager','engineer','support')
+        return workbook_data.report()
+
+    @app.post('/api/datasets/workbook')
+    async def import_workbook(request: Request, file: UploadFile = File(...)):
+        user = authorized(request, 'admin')
+        content = await file.read(25 * 1024 * 1024 + 1)
+        try:
+            report = await run_in_threadpool(workbook_data.import_bytes, content, file.filename or 'dataset.xlsx')
+        except (ValueError, OSError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        audit(user, 'workbook.import', 'success', report['sha256'])
+        return report
+
+    @app.get('/api/datasets/workbook/areas')
+    def workbook_areas(request: Request):
+        authorized(request, 'admin','manager','engineer','support')
+        return workbook_data.areas()
+
+    @app.get('/api/datasets/workbook/forecast/{asset_id}')
+    def workbook_forecast(asset_id: str, request: Request):
+        authorized(request, 'admin','manager','engineer')
+        try:
+            return workbook_data.forecast(asset_id)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.get("/health")
     def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "embedding_model": os.getenv('GRID_SENSE_EMBEDDING_MODEL') or None, "central_rag": "hybrid policy and structured evidence", "data_service": type(getattr(data_service, "data", data_service)).__name__, "evidence_adapter": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session", "deployment_ready": False, "deployment_scope": "synthetic single-host demonstration"}
@@ -281,7 +321,7 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404, detail="Complaint not found")
         if user["role"] == "consumer" and complaint_id not in {item["id"] for item in operations.list_complaints(owner_id=user["id"])}:
             raise HTTPException(status_code=403, detail="Complaint is not owned by this consumer")
-        return complaint
+        return operations.consumer_view(complaint) if user['role'] == 'consumer' else complaint
 
     @app.get("/api/complaints/{complaint_id}/timeline")
     def complaint_timeline(complaint_id: str, request: Request):
@@ -299,6 +339,8 @@ def create_app() -> FastAPI:
         for followup in complaint.get('consumer_followups', []):
             events.append({'at': followup['at'], 'stage': 'consumer_followup', 'verified': False,
                            'kind': followup['kind']})
+        for change in complaint.get('journey', {}).get('events', []):
+            events.append({'at': change['at'], 'stage': change['stage'], 'verified': change['stage'] == 'completion_approved'})
         for confirmation in complaint.get('confirmation_history', []):
             events.append({'at': confirmation['at'], 'stage': confirmation['state'],
                            'verified': True, 'evidence_refs': confirmation['evidence_refs']})
