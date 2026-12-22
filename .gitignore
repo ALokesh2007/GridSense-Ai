@@ -3,6 +3,7 @@ __pycache__/
 .pytest_cache/
 .env
 runtime/
+frontend/.vite/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
