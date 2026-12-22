@@ -95,6 +95,14 @@ function Answer({ result }) {
       <Panel title="Retrieved evidence" subtitle="Source identity, version, date and page/row">
         <Citations evidence={result.evidence} />
       </Panel>
+      <Panel title="Agent handoffs and shared evidence" subtitle="Structured read-only findings passed through the coordinator">
+        <h3>Handoff trace</h3>
+        <Records value={result.handoff_trace} />
+        <h3>Cross-agent findings</h3>
+        <Records value={result.cross_agent_findings} />
+        <h3>Evidence ledger</h3>
+        <Records value={result.evidence_ledger} />
+      </Panel>
       {(result.agent_results || []).map((agent, i) => (
         <Panel
           key={i}

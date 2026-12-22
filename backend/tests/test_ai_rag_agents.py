@@ -28,6 +28,8 @@ def test_restricted_tools(coordinator):
         coordinator.tools.call("coordinator", "load_history")
     with pytest.raises(PermissionError):
         coordinator.tools.call("demand_network", "complaints")
+    with pytest.raises(PermissionError):
+        coordinator.tools.call("consumer_field", "model_evaluation")
 
 
 def test_multilingual_matching_and_different_locations_do_not_merge():

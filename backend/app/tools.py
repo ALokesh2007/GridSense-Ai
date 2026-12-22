@@ -3,12 +3,13 @@ from datetime import datetime, timezone
 
 from .data import ControlledDataService
 from .matching import complaint_matches
+import pandas as pd
 
 
 class RestrictedToolRegistry:
     permissions = {
-        "demand_network": {"load_history", "weather", "capacity", "forecast", "alerts", "maintenance"},
-        "consumer_field": {"complaints", "location_asset", "field_evidence", "draft_update", "inspection_priorities"},
+        "demand_network": {"load_history", "weather", "capacity", "forecast", "model_evaluation", "alerts", "maintenance"},
+        "consumer_field": {"complaints", "complaint_summary", "location_asset", "field_evidence", "draft_update", "inspection_priorities"},
         "coordinator": set(),
     }
 
@@ -23,11 +24,30 @@ class RestrictedToolRegistry:
             return self.data.capacity(kwargs.get("feeder_id", "F-12"))
         if tool == "forecast":
             return self.data.forecast(kwargs.get("feeder_id", "F-12"), kwargs.get("horizon", "24h"))
+        if tool == "model_evaluation":
+            return self.data.model_evaluation(kwargs.get('asset_id', 'F-12')) if hasattr(self.data, 'model_evaluation') else {'calculation': None, 'limitations': 'Model evaluation unavailable for this data service'}
         if tool == "weather": return self.data.weather() if hasattr(self.data, 'weather') else {"verified_data": {"condition": "hot and dry", "source": "synthetic weather fixture"}}
         if tool == "alerts": return {"verified_data": self.data.alerts()}
         if tool == "maintenance": return {"verified_data": self.data.maintenance()}
         if tool == "complaints":
             return {"verified_data": complaint_matches(kwargs.get("query", ""), self.data.complaints()), "limitations": "text similarity is a review signal, not proof of a common fault"}
+        if tool == "complaint_summary":
+            asset_id = kwargs.get('asset_id', 'F-12')
+            mapping = self.data.location_asset()
+            feeder_id = next((m['feeder_id'] for m in mapping if m['asset_id'] == asset_id), asset_id)
+            records = self.data.complaints()
+            related = [r for r in records if r.get('feeder_id') == feeder_id]
+            if related:
+                frame = pd.DataFrame(related)
+                groups = [dict(location=location, asset_id=asset, reports=int(count)) for (location, asset), count in frame.groupby(['location', 'asset_id'], dropna=False).size().items()]
+            else:
+                groups = []
+            return {'verified_data': {'feeder_id': feeder_id, 'report_count': len(related),
+                     'groups': groups, 'source_refs': [r['complaint_id'] for r in related],
+                     'excluded_other_feeder_refs': [r['complaint_id'] for r in records if r.get('feeder_id') != feeder_id],
+                     'verified_at': None, 'simulated': True},
+                    'calculation': {'method': 'Pandas groupby on server-controlled complaint rows; no automatic merge'},
+                    'limitations': 'Reports are not confirmed outages and text similarity does not prove a shared fault'}
         if tool == "location_asset": return {"verified_data": self.data.location_asset()}
         if tool == "field_evidence": return {"verified_data": self.data.field_evidence()}
         if tool == "draft_update": return {"draft": "Draft only: staff verification is required before any public update.", "sent": False}

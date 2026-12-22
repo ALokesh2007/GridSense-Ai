@@ -19,6 +19,7 @@ class AgentResult:
     recommendations: list[str]
     review_required: bool = False
     limitations: list[str] | None = None
+    handoff: dict | None = None
 
 
 class DemandNetworkAgent:
@@ -27,23 +28,37 @@ class DemandNetworkAgent:
     def __init__(self, tools: RestrictedToolRegistry):
         self.tools = tools
 
+    @staticmethod
+    def reconcile(network_handoff: dict, field_handoff: dict) -> dict:
+        summary = field_handoff.get('summary') or {}
+        conflict = bool(field_handoff.get('field_asset_conflict'))
+        return {'asset_id': network_handoff['asset_id'], 'report_count': summary.get('report_count'),
+                'field_asset_conflict': conflict, 'review_required': conflict or bool(network_handoff.get('review_required')),
+                'reason': 'Field observation references a different feeder; verify mapping before acting.' if conflict else 'Review forecast and field evidence together.'}
+
     def run(self, question: str, evidence: list[dict]) -> AgentResult:
         selected = re.search(r'\b[FT]-\d{2}\b', question.upper())
         feeder = selected.group() if selected else 'F-12'
         load = self.tools.call(self.name, "load_history", feeder_id=feeder)
         capacity = self.tools.call(self.name, "capacity", feeder_id=feeder)
         forecasts = [self.tools.call(self.name, "forecast", feeder_id=feeder, horizon=h) for h in ("24h", "7d", "30d")]
+        evaluation = self.tools.call(self.name, 'model_evaluation', asset_id=feeder)
         alerts = self.tools.call(self.name, "alerts")
         weather = self.tools.call(self.name, "weather")
         maintenance = self.tools.call(self.name, "maintenance")
         peak = max((f["prediction"] or {}).get("load_pct", 0) for f in forecasts)
-        risk = peak >= 100 or bool((capacity.get("verified_data") or {}).get("capacity_pct", 0) <= peak)
+        risk = any(not f.get('prediction') for f in forecasts) or not capacity.get('verified_data') or peak >= 100 or bool((capacity.get("verified_data") or {}).get("capacity_pct", 0) <= peak)
         return AgentResult(
-            self.name, evidence, [load, capacity, alerts, weather, maintenance], [load["calculation"]],
+            self.name, evidence, [load, capacity, alerts, weather, maintenance], [load["calculation"]] + ([evaluation['calculation']] if evaluation.get('calculation') else []),
             [f["prediction"] for f in forecasts if f.get("prediction")],
             ["Review T-04 and validate feeder mapping before an operational decision."] if risk else ["Continue monitored review."],
             risk,
             ["Forecast is synthetic and uncertain; it does not authorize switching or dispatch.", "Weather and maintenance fixtures are simulated."],
+            {'asset_id': feeder, 'peak_24h_pct': (forecasts[0].get('prediction') or {}).get('load_pct'),
+             'forecast_source': (forecasts[0].get('prediction') or {}).get('source'),
+             'capacity_source': (capacity.get('verified_data') or {}).get('source'),
+             'model_evaluation_source': (evaluation.get('calculation') or {}).get('source'),
+             'review_required': risk},
         )
 
 
@@ -53,16 +68,27 @@ class ConsumerFieldAgent:
     def __init__(self, tools: RestrictedToolRegistry):
         self.tools = tools
 
-    def run(self, question: str, evidence: list[dict]) -> AgentResult:
+    def run(self, question: str, evidence: list[dict], network_handoff: dict | None = None) -> AgentResult:
         complaints = self.tools.call(self.name, "complaints", query=question)
         mapping = self.tools.call(self.name, "location_asset")
         field = self.tools.call(self.name, "field_evidence")
         priorities = self.tools.call(self.name, "inspection_priorities")
+        summary = self.tools.call(self.name, 'complaint_summary', asset_id=network_handoff['asset_id']) if network_handoff else None
+        mapped = {m['asset_id']: m['feeder_id'] for m in mapping['verified_data']}
+        field_data = field.get('verified_data') or {}
+        field_conflict = bool(summary and mapped.get(field_data.get('related_asset_id')) == summary['verified_data']['feeder_id']
+                              and mapped.get(field_data.get('asset_id')) != summary['verified_data']['feeder_id'])
+        observations = [complaints, mapping, field, priorities] + ([summary] if summary else [])
         return AgentResult(
-            self.name, evidence, [complaints, mapping, field, priorities], [], [],
+            self.name, evidence, observations, [summary['calculation']] if summary else [], [],
             ["Treat similar wording as a review signal; require matching location and asset evidence.", "Inspection priorities are drafts; no crew was dispatched."],
             True,
             [complaints["limitations"], "Field evidence is unverified."],
+            {'network_source': network_handoff.get('forecast_source') if network_handoff else None,
+             'summary': summary['verified_data'] if summary else None,
+             'field_evidence_id': field.get('verified_data', {}).get('evidence_id'),
+             'field_asset_conflict': field_conflict,
+             'review_required': True},
         )
 
 
@@ -84,10 +110,19 @@ class CoordinatorAgent:
         retrieval = self.store.search(masked)
         q = masked.lower()
         agents: list[AgentResult] = []
+        handoff_trace = []
         if role in {'admin','planner','operator'} and any(w in q for w in ("load", "capacity", "forecast", "feeder", "transformer", "demand", "overload", "f-12", "affected", "hospital", "critical")):
-            agents.append(self.demand.run(masked, retrieval["results"]))
+            demand_result = self.demand.run(masked, retrieval["results"])
+            agents.append(demand_result)
+            handoff_trace.append({'from': 'coordinator', 'to': 'demand_network', 'rag_source_ids': [h['source_id'] for h in retrieval['results']]})
         if role in {'admin','planner','staff','field_coordinator'} and any(w in q for w in ("complaint", "voltage", "location", "village", "field", "market", "outage", "interruption", "repair", "duplicate", "telugu", "కరెంట్", "karent")):
-            agents.append(self.consumer.run(masked, retrieval["results"]))
+            network_handoff = next((a.handoff for a in agents if a.agent == 'demand_network'), None)
+            consumer_result = self.consumer.run(masked, retrieval["results"], network_handoff)
+            agents.append(consumer_result)
+            handoff_trace.append({'from': 'demand_network' if network_handoff else 'coordinator', 'to': 'consumer_field',
+                                  'asset_id': network_handoff['asset_id'] if network_handoff else None,
+                                  'forecast_source': network_handoff.get('forecast_source') if network_handoff else None,
+                                  'rag_source_ids': [h['source_id'] for h in retrieval['results']]})
         review = unsafe or not retrieval['results'] or retrieval["review_required"] or any(a.review_required for a in agents)
         conflicts: list[str] = []
         if retrieval["conflict"]:
@@ -97,6 +132,36 @@ class CoordinatorAgent:
             safety_reasons.append("untrusted-retrieved-text")
         if any("different transformer" in str(x).lower() for a in agents for x in a.verified_data):
             conflicts.append("field note and mapped asset disagree")
+        cross_agent_findings = []
+        network = next((a.handoff for a in agents if a.agent == 'demand_network'), None)
+        field_result = next((a.handoff for a in agents if a.agent == 'consumer_field'), None)
+        evidence_ledger = [dict(source_id=h['source_id'], kind='rag', citation=h['citation'], version=h['version'],
+                                effective_date=h['effective_date'], page_or_row=h['page_or_row'], trusted=h['trusted']) for h in retrieval['results']]
+        if network:
+            if network.get('forecast_source'):
+                evidence_ledger.append({'source_id': network['forecast_source'], 'kind': 'prediction', 'asset_id': network['asset_id'], 'simulated': True})
+            if network.get('capacity_source'):
+                evidence_ledger.append({'source_id': network['capacity_source'], 'kind': 'asset_capacity', 'asset_id': network['asset_id'], 'simulated': True})
+            if network.get('model_evaluation_source'):
+                evidence_ledger.append({'source_id': network['model_evaluation_source'], 'kind': 'model_evaluation', 'asset_id': network['asset_id'], 'simulated': True})
+        if network and field_result and field_result.get('summary'):
+            reconciliation = self.demand.reconcile(network, field_result)
+            handoff_trace.append({'from': 'consumer_field', 'to': 'demand_network',
+                                  'report_count': reconciliation['report_count'], 'field_asset_conflict': reconciliation['field_asset_conflict']})
+            if reconciliation['field_asset_conflict']:
+                conflicts.append('field note and mapped asset disagree across feeders') if 'field note and mapped asset disagree across feeders' not in conflicts else None
+                cross_agent_findings.append(reconciliation['reason'])
+            summary = field_result['summary']
+            peak_phrase = f"{network['peak_24h_pct']}% of capacity" if network['peak_24h_pct'] is not None else 'unavailable due to missing forecast data'
+            cross_agent_findings.append(f"{summary['report_count']} unverified reports map to {summary['feeder_id']} across {len(summary['groups'])} location/asset groups; forecast peak is {peak_phrase}.")
+            if summary['excluded_other_feeder_refs']:
+                cross_agent_findings.append('Separate other-feeder reports: '+', '.join(summary['excluded_other_feeder_refs'])+'. No automatic merge.')
+            evidence_ledger.append({'source_id': ', '.join(summary['source_refs']), 'kind': 'complaint_set', 'feeder_id': summary['feeder_id'], 'verified_at': None, 'simulated': True})
+            field_id = field_result.get('field_evidence_id')
+            if field_id:
+                evidence_ledger.append({'source_id': field_id, 'kind': 'field_observation', 'verified_at': None, 'simulated': True})
+        if cross_agent_findings:
+            handoff_trace.append({'from': 'demand_network', 'to': 'coordinator', 'summary_source_ids': field_result['summary']['source_refs'], 'review_required': reconciliation['review_required']})
         answer = "Local evidence mode: " + ("high-risk or uncertain result; staff review is required." if review else "evidence found; verify before action.")
         if unsafe:
             answer += " No equipment operation, dispatch, public message, or restoration claim was performed."
@@ -109,6 +174,8 @@ class CoordinatorAgent:
                     answer += ' Matching complaint references: '+', '.join(r['complaint_id'] for r in data)+'. Similarity is review-only.'
         if conflicts:
             answer += ' Conflicts: '+ '; '.join(conflicts)+'.'
+        if cross_agent_findings:
+            answer += ' Cross-agent findings: '+' '.join(cross_agent_findings)
         provider_error = None
         provider_used = False
         if self.provider.enabled and not unsafe:
@@ -128,5 +195,6 @@ class CoordinatorAgent:
             "conflicts": conflicts, "staff_review_required": review, "safety_reasons": safety_reasons,
             "mode": "optional-provider" if provider_used else "local-deterministic", "provider_error": provider_error,
             "tool_permissions": {a.agent: sorted(self.tools.permissions[a.agent]) for a in agents},
+            "handoff_trace": handoff_trace, "cross_agent_findings": cross_agent_findings, "evidence_ledger": evidence_ledger,
             "limitations": ["Synthetic demo data; not live utility telemetry.", "Text similarity never proves a shared fault.", "Actions, dispatch and public communications remain drafts."],
         }

@@ -65,6 +65,30 @@ def test_role_tools_and_field_observation(integrated):
     assert engineer.get('/api/complaints/mine').status_code == 403
     response = engineer.post('/api/chat',json={'question':'F-12 forecast and complaints'}).json()
     assert response['route'] == ['demand_network']
+    assert 'complaint_summary' not in str(response['tool_permissions'])
+
+
+def test_agents_exchange_structured_f12_evidence(integrated):
+    manager = session(integrated, 'manager')
+    result = manager.post('/api/chat', json={'question': 'F-12 forecast complaints and field evidence'}).json()
+    assert result['route'] == ['demand_network', 'consumer_field']
+    assert [(h['from'], h['to']) for h in result['handoff_trace']] == [
+        ('coordinator', 'demand_network'), ('demand_network', 'consumer_field'),
+        ('consumer_field', 'demand_network'), ('demand_network', 'coordinator')]
+    assert any('unverified reports map to F-12' in finding for finding in result['cross_agent_findings'])
+    assert any('C-127' in finding for finding in result['cross_agent_findings'])
+    assert result['handoff_trace'][2]['field_asset_conflict']
+    assert result['handoff_trace'][0]['rag_source_ids'] == result['handoff_trace'][1]['rag_source_ids']
+    assert result['staff_review_required'] and result['conflicts']
+    ledger = result['evidence_ledger']
+    assert any(e['kind'] == 'rag' and e['source_id'] == 'OPS-001' for e in ledger)
+    assert any(e['kind'] == 'prediction' and e['source_id'].startswith('ps03-synthetic-v1:') for e in ledger)
+    assert any(e['kind'] == 'model_evaluation' and e['source_id'].startswith('ps03-synthetic-v1:') for e in ledger)
+    demand = result['agent_results'][0]
+    assert any('model_mae_kva' in calculation and 'baseline_mae_kva' in calculation for calculation in demand['calculations'])
+    assert any(e['kind'] == 'field_observation' and e['source_id'] == 'FE-12' for e in ledger)
+    assert any('C-101' in e['source_id'] and e['kind'] == 'complaint_set' for e in ledger)
+    assert all('owner_id' not in str(e) for e in ledger)
 
 
 def test_csrf_and_ingestion_fail_closed(integrated):
