@@ -6,6 +6,8 @@ import {
   ChevronDown,
   ClipboardList,
   Command,
+  Eye,
+  EyeOff,
   FileCheck,
   Headphones,
   LayoutDashboard,
@@ -34,11 +36,13 @@ const icons = {
   assistant: Bot,
   audit: ShieldCheck,
 }
-function Login({ onSession, onBack }) {
+function Login({ onSession, onBack, onPreview }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [previewRole, setPreviewRole] = useState('manager')
   async function login(e) {
     e.preventDefault()
     setBusy(true)
@@ -63,6 +67,15 @@ function Login({ onSession, onBack }) {
       setBusy(false)
     }
   }
+  function preview() {
+    onPreview({
+      id: 'preview-' + previewRole,
+      role: previewRole,
+      display_name: 'Synthetic ' + ROLES[previewRole],
+      auth_source: 'local-preview-only',
+      preview: true,
+    })
+  }
   return (
     <div className="login-screen">
       <div className="login-card">
@@ -81,8 +94,9 @@ function Login({ onSession, onBack }) {
           demo role.
         </p>
         <Notice tone="info">
-          Authentication contract is pending on the operations branch. Do not enter production
-          credentials until your team has verified the configured backend.
+          Connected mode uses an HttpOnly server session. The browser never decides its own role,
+          and this UI does not store passwords. Verify the operations backend before using real
+          credentials.
         </Notice>
         <form className="form" onSubmit={login}>
           <label>
@@ -96,13 +110,23 @@ function Login({ onSession, onBack }) {
           </label>
           <label>
             Password
-            <input
-              autoComplete="current-password"
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <span className="password-field">
+              <input
+                autoComplete="current-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((value) => !value)}
+              >
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </span>
           </label>
           <button className="btn primary" disabled={busy}>
             <LogIn size={18} />
@@ -113,6 +137,19 @@ function Login({ onSession, onBack }) {
         <button className="btn secondary block" onClick={resume} disabled={busy}>
           Use existing server session
         </button>
+        <div className="auth-divider"><span>or preview without credentials</span></div>
+        <div className="preview-auth-box">
+          <label>
+            Preview identity
+            <select value={previewRole} onChange={(e) => setPreviewRole(e.target.value)}>
+              {Object.entries(ROLES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+          <button type="button" className="btn secondary block" onClick={preview} disabled={busy}>
+            Enter synthetic preview as {ROLES[previewRole]}
+          </button>
+          <p className="subtle">Preview access uses fictional data and local role navigation only. It is not authentication.</p>
+        </div>
         <button className="text-button" onClick={onBack}>
           Return to synthetic demo
         </button>
@@ -135,8 +172,9 @@ export default function App() {
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
   }, [menu])
-  const demo = mode === 'demo'
-  const role = demo ? demoRole : profile?.role
+  const demo = mode !== 'connected'
+  const previewAuth = mode === 'preview-auth'
+  const role = mode === 'connected' || previewAuth ? profile?.role : demoRole
   function go(next) {
     if (canAccess(role, next)) {
       setPage(next)
@@ -156,6 +194,12 @@ export default function App() {
   }
   async function signOut() {
     setSessionError('')
+    if (previewAuth) {
+      setProfile(null)
+      setMode('login')
+      setPage('overview')
+      return
+    }
     try {
       await api.logout()
       setProfile(null)
@@ -174,9 +218,15 @@ export default function App() {
           setMode('demo')
           setPage('overview')
         }}
+        onPreview={(user) => {
+          setProfile(user)
+          setMode('preview-auth')
+          setPage('overview')
+          setSessionError('')
+        }}
       />
     )
-  const common = { demo, role, profile: demo ? null : profile }
+  const common = { demo, role, profile: demo || previewAuth ? null : profile, previewAuth }
   const route = canAccess(role, page) ? page : 'overview'
   const routes = {
     overview: <Overview {...common} onNavigate={go} />,
@@ -222,7 +272,7 @@ export default function App() {
           </div>
           <div>
             <strong>Control workspace</strong>
-            <small>{demo ? 'Demonstration' : 'Authorised session'}</small>
+            <small>{mode === 'demo' ? 'Demonstration' : previewAuth ? 'Preview identity' : 'Authorised session'}</small>
           </div>
         </div>
         <nav aria-label="Main navigation">
@@ -247,8 +297,8 @@ export default function App() {
           <div className="sidebar-status">
             <span className="status-dot" />
             <div>
-              <strong>{demo ? 'Demo mode' : 'Session mode'}</strong>
-              <small>{demo ? 'No live grid connection' : 'Server permissions apply'}</small>
+            <strong>{mode === 'demo' ? 'Demo mode' : previewAuth ? 'Preview auth' : 'Session mode'}</strong>
+            <small>{demo || previewAuth ? 'Synthetic data only' : 'Server permissions apply'}</small>
             </div>
           </div>
           <div className="role-footer">
@@ -261,7 +311,7 @@ export default function App() {
             </div>
             <div>
               <strong>{ROLES[role]}</strong>
-              <small>{demo ? 'Demo role' : 'Server-authorised role'}</small>
+              <small>{demo ? 'Demo role' : previewAuth ? 'Preview role — not identity' : 'Server-authorised role'}</small>
             </div>
           </div>
         </div>
@@ -282,7 +332,7 @@ export default function App() {
             <strong>{PAGE_NAMES[route]}</strong>
           </div>
           <div className="topbar-controls">
-            {demo ? (
+            {mode === 'demo' ? (
               <>
                 <label className="role-select">
                   <span>Demo role</span>
@@ -309,6 +359,13 @@ export default function App() {
                   <LogIn size={16} /> Sign in
                 </button>
               </>
+            ) : previewAuth ? (
+              <>
+                <Badge tone="warning">Preview identity</Badge>
+                <button className="btn secondary sign-btn" onClick={signOut}>
+                  <LogOut size={16} /> Exit preview
+                </button>
+              </>
             ) : (
               <>
                 <Badge tone="success">Authorised session</Badge>
@@ -327,6 +384,12 @@ export default function App() {
                 <strong>Synthetic demonstration</strong> · Data is illustrative, not live telemetry.
                 Operational actions remain drafts.
               </span>
+            </div>
+          )}
+          {previewAuth && (
+            <div className="demo-banner auth-preview-banner">
+              <ShieldCheck size={17} />
+              <span><strong>Preview identity only</strong> · role navigation is simulated; no server session or privileged operation is available.</span>
             </div>
           )}
           {sessionError && <ErrorText error={sessionError} />}

@@ -1283,6 +1283,67 @@ select {
 .login-card .form .btn {
   width: 100%;
 }
+.password-field {
+  position: relative;
+  display: block;
+}
+.password-field input {
+  padding-right: 42px;
+}
+.password-toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  background: transparent;
+  padding: 6px;
+  border-radius: 6px;
+}
+.password-toggle:hover,
+.password-toggle:focus-visible {
+  color: var(--ink);
+  background: #eaf4ed;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+.preview-auth-box {
+  display: grid;
+  gap: 10px;
+  padding: 13px;
+  border: 1px dashed #a8cbb4;
+  border-radius: 10px;
+  background: #f4faf6;
+}
+.preview-auth-box label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.preview-auth-box .subtle {
+  margin: 0;
+  font-size: 11px;
+}
+.auth-preview-banner {
+  border-color: #e6c77c;
+  background: #fff9e9;
+  color: #765b13;
+}
 .mobile-toggle,
 .sidebar-close,
 .mobile-overlay {
