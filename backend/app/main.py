@@ -55,6 +55,12 @@ class VerifyEmailRequest(BaseModel):
     code: str = Field(pattern=r"^[0-9]{6}$")
 
 
+class AccountDeleteRequest(BaseModel):
+    model_config = {'extra': 'forbid'}
+    password: str = Field(min_length=8, max_length=256)
+    confirmation: str = Field(pattern=r'^DELETE$')
+
+
 class ComplaintCreate(BaseModel):
     type: str = Field(pattern=r"^(Power [Cc]ut|Low [Vv]oltage|High Voltage|Transformer Fault|Feeder Fault|Meter [Ii]ssue|Meter Problem|Damaged Supply Equipment|Equipment damage|Electricity Connection Issue|Billing-Related Query|Incorrect Meter Reading|New Connection Request|Load Enhancement|Load Reduction|Meter Inspection|Meter Replacement|Name Correction|Address Update|Service Feedback|Other)$")
     location: str = Field(min_length=1, max_length=200)
@@ -240,7 +246,10 @@ def create_app() -> FastAPI:
     def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "embedding_model": os.getenv('GRID_SENSE_EMBEDDING_MODEL') or None, "rag_warmup": app.state.rag_warmup, "central_rag": "hybrid policy and structured evidence", "orchestration": "LangGraph", "vector_store": "Qdrant local", "specialist_agents": ["demand_network", "consumer_field"], "data_service": type(getattr(data_service, "data", data_service)).__name__, "evidence_adapter": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session", "deployment_ready": False, "deployment_scope": "synthetic single-host demonstration"}
 
     def complete_sign_in(user: dict, response: Response):
-        token, expires = auth.create_session(user)
+        try:
+            token, expires = auth.create_session(user)
+        except ValueError as exc:
+            raise HTTPException(401, 'Account is not active') from exc
         csrf = secrets.token_urlsafe(24)
         response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
         response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
@@ -288,6 +297,21 @@ def create_app() -> FastAPI:
     @app.get("/api/auth/me")
     def me(request: Request):
         return auth.profile(current_user(request))
+
+    @app.delete('/api/auth/account', status_code=204)
+    def delete_own_account(payload: AccountDeleteRequest, request: Request, response: Response):
+        user = current_user(request)
+        client_key = request.client.host if request.client else 'unknown'
+        throttle_key = 'account-delete:' + user['username']
+        if auth.rate_limited(throttle_key, client_key):
+            raise HTTPException(429, 'Too many password attempts; try again in one minute')
+        if not auth.delete_account(user['id'], payload.password):
+            auth.record_failure(throttle_key, client_key)
+            raise HTTPException(401, 'Current password is incorrect')
+        auth.record_success(throttle_key, client_key)
+        audit(user, 'auth.account.deleted', 'success', user['id'])
+        response.delete_cookie(SESSION_COOKIE, path='/')
+        response.delete_cookie(CSRF_COOKIE, path='/')
 
     @app.get("/api/workspace")
     def workspace_snapshot(request: Request):

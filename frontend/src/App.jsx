@@ -1,3 +1,4 @@
+import { AccountSettingsButton } from './supplied/AccountSettings'
 import { useEffect, useState } from 'react'
 import {
   Activity,
@@ -385,7 +386,7 @@ export default function App() {
               </>
             ) : (
               <>
-                <Badge tone="success">Authorised session</Badge>
+                <Badge tone="success">Authorised session</Badge><AccountSettingsButton/>
                 <button className="btn secondary sign-btn" onClick={signOut}>
                   <LogOut size={16} /> Sign out
                 </button>

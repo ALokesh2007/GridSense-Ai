@@ -79,6 +79,29 @@ class AuthService:
         self.sessions: dict[str, tuple[str, datetime]] = {}
         self.failed_attempts: dict[tuple[str, str], list[datetime]] = {}
         self._session_db = self._open_session_db()
+        if self._session_db:
+            deleted = {row[0] for row in self._session_db.execute('SELECT username FROM deleted_accounts')}
+            self.users = {name: user for name, user in self.users.items() if name not in deleted}
+
+    def _is_deleted(self, user: dict) -> bool:
+        return bool(self._session_db and self._session_db.execute(
+            'SELECT 1 FROM deleted_accounts WHERE user_id=? OR username=?',
+            (user['id'], user['username']),
+        ).fetchone())
+
+    def delete_account(self, user_id: str, password: str) -> bool:
+        """Delete this login and revoke its sessions; retain operational evidence."""
+        with self._lock:
+            user = next((u for u in self.users.values() if u['id'] == user_id), None)
+            if not user or user['status'] != 'active' or self._is_deleted(user) or not _check_password(password, user['password_hash']):
+                return False
+            if self._session_db:
+                with self._session_db:
+                    self._session_db.execute('INSERT INTO deleted_accounts VALUES (?, ?, ?)', (user_id, user['username'], now_iso()))
+                    self._session_db.execute('DELETE FROM sessions WHERE user_id=?', (user_id,))
+            self.sessions = {token: entry for token, entry in self.sessions.items() if entry[0] != user_id}
+            del self.users[user['username']]
+            return True
 
     def _open_session_db(self) -> sqlite3.Connection | None:
         configured = os.getenv("GRID_SENSE_SESSION_DB")
@@ -158,7 +181,7 @@ class AuthService:
         key = str(username or "").strip().lower()
         with self._lock:
             user = self.users.get(key)
-            if not user or user["status"] != "active" or not _check_password(password, user["password_hash"]):
+            if not user or user["status"] != "active" or self._is_deleted(user) or not _check_password(password, user["password_hash"]):
                 return None
             return deepcopy(user)
 
@@ -166,6 +189,9 @@ class AuthService:
         token = secrets.token_urlsafe(32)
         expires = datetime.now(timezone.utc) + timedelta(hours=SESSION_TTL_HOURS)
         with self._lock:
+            current = self.users.get(user['username'])
+            if not current or current['status'] != 'active' or self._is_deleted(current):
+                raise ValueError('Account is not active')
             self.sessions[token] = (user["id"], expires)
             if self._session_db:
                 self._session_db.execute(
@@ -200,7 +226,7 @@ class AuthService:
                     self._session_db.execute("DELETE FROM sessions WHERE token_hash = ?", (self._token_hash(token),))
                     self._session_db.commit()
                 return None
-            return next((deepcopy(u) for u in self.users.values() if u["id"] == user_id), None)
+            return next((deepcopy(u) for u in self.users.values() if u["id"] == user_id and u['status'] == 'active' and not self._is_deleted(u)), None)
 
     def revoke(self, token: str | None) -> None:
         if token:

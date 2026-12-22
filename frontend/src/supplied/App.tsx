@@ -1,3 +1,4 @@
+import AccountSettings, { AccountSettingsButton } from './AccountSettings'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import PowerSector from './PowerSector'
@@ -241,7 +242,7 @@ function DetailDialog({ panel, close, open, readAlerts, session }: { panel: Pane
     case 'Capture Performance': content = <DataRows rows={[{label:'Energy efficiency',value:'90%'},...performance.map(item => ({label:item.label,value:`${item.value}${item.unit === '%' ? '' : ' '}${item.unit}`}))]}/>; break
     case 'Reports': content = <><p className="text-sm text-muted">Download a CSV snapshot of the generation, efficiency, and capture metrics shown on this dashboard.</p><button onClick={download} type="button" className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-ink px-4 text-sm font-extrabold text-white"><Icon name="download" size={16}/> Download plant summary</button></>; break
     case 'Notifications': content = <>{systems.filter(system => system.value < 80).map(system => <div key={system.name} className="rounded-xl bg-[#fff0d9] p-4 text-sm"><strong>{system.name}</strong><p className="mt-1">{system.note}</p></div>)}<button type="button" onClick={() => { readAlerts(); close() }} className="flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-xl bg-ink px-4 text-sm font-bold text-white"><Icon name="check" size={16}/> Mark all as read</button></>; break
-    case 'Profile': content = <DataRows rows={[{label:'Account',value:session?.masked_name || 'Guest'},{label:'Role',value:session?.role || 'Not signed in'},{label:'Data',value:'Local synthetic GridSense demo'}]}/>; break
+    case 'Profile': content = <><AccountSettings/><DataRows rows={[{label:'Account',value:session?.masked_name || 'Guest'},{label:'Role',value:session?.role || 'Not signed in'},{label:'Data',value:'Local synthetic GridSense demo'}]}/></>; break
   }
   return <dialog ref={dialog} onCancel={close} onClick={event => { if (event.target === event.currentTarget) close() }} aria-labelledby="panel-title" className="fixed inset-0 m-auto max-h-[calc(100dvh-32px)] w-[min(480px,calc(100%-32px))] overflow-y-auto rounded-[24px] border border-white bg-[#fbfbf7] p-0 text-ink shadow-2xl backdrop:bg-[#252a24]/45">
     <div className="p-5 sm:p-6">
@@ -432,6 +433,7 @@ export default function App() {
   const showAdminTools = session?.role === 'admin' && (!requestedRole || adminDashboard)
   const showSignIn = (deskOnly || requestedRole) && !workspaceLoading && (!session || !roleAllowed)
   return <>
+    {session && !deskOnly && <div className="mx-auto flex max-w-[1600px] items-center justify-end gap-3 px-4 pt-3 text-sm"><span>{session.role} account</span><AccountSettingsButton/></div>}
     {workspaceError && <div role="alert" className="fixed left-4 right-4 top-3 z-[100] mx-auto max-w-xl rounded-xl bg-[#fff0df] p-4 text-sm font-bold text-[#70440f] shadow-xl">
       {workspaceError}<button type="button" className="ml-3 underline" onClick={()=>setWorkspaceError('')}>Dismiss</button>
     </div>}
@@ -501,7 +503,7 @@ export default function App() {
             </button>
             <div id="profile-dropdown" hidden={!profileOpen} className="absolute top-full right-0 mt-2 w-60 rounded-2xl border border-white bg-[#fafaf5] p-3 shadow-xl">
               <div className="px-2 pt-1 pb-2 text-sm"><strong className="block">{session?.masked_name || 'Guest'}</strong><span className="text-muted">{session?.role || 'Sign in required'}</span></div>
-              <button type="button" onClick={() => { setProfileOpen(false); profileButton.current?.focus(); setPanel('Profile') }} className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl bg-[#edf0e5] px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">View profile <Icon name="arrow" size={15}/></button>
+              <button type="button" onClick={() => { setProfileOpen(false); profileButton.current?.focus(); setPanel('Profile') }} className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl bg-[#edf0e5] px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">Profile & settings <Icon name="arrow" size={15}/></button>
               <a href={adminHash} onClick={() => { setProfileOpen(false); setLoginName('admin') }} className="mt-1 flex min-h-11 items-center justify-between rounded-xl px-3 text-sm font-extrabold hover:bg-[#e4e9d9]">Admin dashboard <Icon name="arrow" size={15}/></a>
               {session && <button type="button" onClick={() => {setProfileOpen(false); void signOut()}} className="mt-1 flex min-h-11 w-full items-center rounded-xl px-3 text-sm font-extrabold hover:bg-[#e4e9d9]">Sign out</button>}
               <button type="button" onClick={enterManager} className="mt-1 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">Manager Control Centre <Icon name="arrow" size={15}/></button>
