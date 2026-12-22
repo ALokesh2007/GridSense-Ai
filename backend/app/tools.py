@@ -8,7 +8,7 @@ import pandas as pd
 
 class RestrictedToolRegistry:
     permissions = {
-        "demand_network": {"load_history", "weather", "capacity", "forecast", "model_evaluation", "alerts", "maintenance"},
+        "demand_network": {"load_history", "weather", "capacity", "forecast", "risk", "model_evaluation", "alerts", "maintenance"},
         "consumer_field": {"complaints", "complaint_summary", "location_asset", "field_evidence", "draft_update", "inspection_priorities"},
         "coordinator": set(),
     }
@@ -26,6 +26,8 @@ class RestrictedToolRegistry:
             return self.data.forecast(kwargs.get("feeder_id", "F-12"), kwargs.get("horizon", "24h"))
         if tool == "model_evaluation":
             return self.data.model_evaluation(kwargs.get('asset_id', 'F-12')) if hasattr(self.data, 'model_evaluation') else {'calculation': None, 'limitations': 'Model evaluation unavailable for this data service'}
+        if tool == 'risk':
+            return self.data.risk(kwargs.get('asset_id', 'F-12')) if hasattr(self.data, 'risk') else {'prediction': None, 'limitations': 'Risk classification unavailable for this data service'}
         if tool == "weather": return self.data.weather() if hasattr(self.data, 'weather') else {"verified_data": {"condition": "hot and dry", "source": "synthetic weather fixture"}}
         if tool == "alerts": return {"verified_data": self.data.alerts()}
         if tool == "maintenance": return {"verified_data": self.data.maintenance()}
@@ -43,6 +45,9 @@ class RestrictedToolRegistry:
             else:
                 groups = []
             return {'verified_data': {'feeder_id': feeder_id, 'report_count': len(related),
+                     'unverified_count': sum(not r.get('verified') for r in related),
+                     'confirmed_outage_count': sum(r.get('confirmation_state') == 'confirmed_outage' and r.get('verified') for r in related),
+                     'confirmed_restoration_count': sum(r.get('confirmation_state') == 'confirmed_restoration' and r.get('verified') for r in related),
                      'groups': groups, 'source_refs': [r['complaint_id'] for r in related],
                      'excluded_other_feeder_refs': [r['complaint_id'] for r in records if r.get('feeder_id') != feeder_id],
                      'verified_at': None, 'simulated': True},
@@ -50,6 +55,9 @@ class RestrictedToolRegistry:
                     'limitations': 'Reports are not confirmed outages and text similarity does not prove a shared fault'}
         if tool == "location_asset": return {"verified_data": self.data.location_asset()}
         if tool == "field_evidence": return {"verified_data": self.data.field_evidence()}
-        if tool == "draft_update": return {"draft": "Draft only: staff verification is required before any public update.", "sent": False}
+        if tool == "draft_update":
+            if hasattr(self.data, 'draft_update'):
+                return self.data.draft_update(kwargs.get('complaint_id', ''), kwargs.get('language', 'en'))
+            return {"draft": "Draft only: staff verification is required before any public update.", "sent": False}
         if tool == "inspection_priorities": return self.data.inspection_priorities() if hasattr(self.data, 'inspection_priorities') else {"recommendation": ["Inspect T-04 after staff approval", "Verify Village B/T-03 versus Village C/T-09 before merging complaints"], "dispatch_requested": False}
         raise KeyError(tool)

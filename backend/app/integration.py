@@ -10,7 +10,8 @@ class IntegratedData(MLDataAdapter):
 
     def complaints(self):
         return [dict(complaint_id=r['id'], text=r['description'], location=r['village'],
-                     asset_id=r['asset'], feeder_id=r['feeder'], verified=False,
+                     asset_id=r['asset'], feeder_id=r['feeder'], verified=r.get('verification') == 'authorized_confirmed',
+                     confirmation_state=r.get('confirmation_state'), verified_at=r.get('verified_at'),
                      created_at=r['created_at'], duplicate_of=r.get('duplicate_of'),
                      source=r['id']) for r in self.operations.list_complaints()]
 
@@ -25,6 +26,13 @@ class IntegratedData(MLDataAdapter):
 
     def inspection_priorities(self):
         return self.analytics.maintenance_priority()
+
+    def draft_update(self, complaint_id: str, language: str):
+        from .communication import draft_update
+        record = self.operations.get_complaint(complaint_id)
+        if not record:
+            return None
+        return draft_update(record, language)
 
 
 def seed_operational_reports(operations, analytics):

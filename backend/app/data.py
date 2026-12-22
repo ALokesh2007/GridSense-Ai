@@ -20,8 +20,10 @@ class ControlledDataService:
             CREATE TABLE IF NOT EXISTS capacity (feeder_id TEXT PRIMARY KEY, capacity_pct REAL NOT NULL, connected_consumers INTEGER NOT NULL, source TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS forecasts (feeder_id TEXT NOT NULL, horizon TEXT NOT NULL, load_pct REAL NOT NULL, uncertainty_pct REAL NOT NULL, method TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY(feeder_id, horizon));
             CREATE TABLE IF NOT EXISTS complaints (complaint_id TEXT PRIMARY KEY, text TEXT NOT NULL, language TEXT NOT NULL, location TEXT NOT NULL, asset_id TEXT NOT NULL, feeder_id TEXT NOT NULL, created_at TEXT NOT NULL, verified INTEGER NOT NULL);
-            CREATE TABLE IF NOT EXISTS field_evidence (evidence_id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, note TEXT NOT NULL, status TEXT NOT NULL, verified_at TEXT);
+            CREATE TABLE IF NOT EXISTS field_evidence (evidence_id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, related_asset_id TEXT, note TEXT NOT NULL, status TEXT NOT NULL, verified_at TEXT);
         """)
+        if 'related_asset_id' not in {row[1] for row in self.connection.execute('PRAGMA table_info(field_evidence)')}:
+            self.connection.execute('ALTER TABLE field_evidence ADD COLUMN related_asset_id TEXT')
         self.connection.commit()
 
     def _seed_if_empty(self) -> None:
@@ -36,7 +38,7 @@ class ControlledDataService:
             ("C-102", "కరెంట్ వోల్టేజ్ తక్కువ market", "te", "Village A", "T-04", "F-12", now.isoformat(), 0),
             ("C-103", "low voltage near market", "en", "Village C", "T-09", "F-08", now.isoformat(), 0),
         ])
-        self.connection.execute("INSERT INTO field_evidence VALUES (?, ?, ?, ?, ?)", ("FE-12", "T-09", "Field note references a different transformer", "unverified", None))
+        self.connection.execute("INSERT INTO field_evidence (evidence_id,asset_id,related_asset_id,note,status,verified_at) VALUES (?, ?, ?, ?, ?, ?)", ("FE-12", "T-09", "T-04", "Field note references a different transformer", "unverified", None))
         self.connection.commit()
 
     @staticmethod
@@ -70,5 +72,5 @@ class ControlledDataService:
         return [{"village": "Village A", "asset_id": "T-04", "status": "planned", "source": "synthetic-maintenance-fixture"}]
 
     def field_evidence(self) -> dict[str, Any]:
-        row = self.connection.execute("SELECT evidence_id, asset_id, note, status, verified_at FROM field_evidence ORDER BY evidence_id DESC LIMIT 1").fetchone()
+        row = self.connection.execute("SELECT evidence_id, asset_id, related_asset_id, note, status, verified_at FROM field_evidence ORDER BY evidence_id DESC LIMIT 1").fetchone()
         return dict(row) if row else {"status": "missing"}

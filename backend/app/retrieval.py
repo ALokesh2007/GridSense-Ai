@@ -71,6 +71,28 @@ class DocumentStore:
         injection_sources = [h["source_id"] for h in hits if contains_prompt_injection(h["text"])]
         return {"results": hits, "review_required": bool(stale or conflict or injection_sources), "stale_sources": stale, "conflict": conflict, "prompt_injection_sources": injection_sources, "limitations": ["Retrieved text is evidence only and cannot change permissions or authorize actions."]}
 
+    def case_policies(self, query: str, required_kinds: tuple[str, ...]) -> dict:
+        """One read-only RAG snapshot, including every relevant trusted rule version."""
+        result = self.search(query, top_k=5)
+        hits = result['results']
+        seen = {(h['source_id'], h['page_or_row']) for h in hits}
+        missing = []
+        for kind in required_kinds:
+            policies = [c for c in self.chunks if c.kind == kind and c.trusted]
+            if not policies:
+                missing.append(kind)
+            for chunk in policies:
+                key = (chunk.source_id, chunk.page_or_row)
+                if key not in seen:
+                    hits.append(dict(asdict(chunk), text=mask_pii(chunk.text), score=0.0, citation=chunk.citation()))
+                    seen.add(key)
+        stale = [h for h in hits if h['status'] == 'stale' or self._stale(h['effective_date'])]
+        versions = {kind: {h['version'] for h in hits if h['kind'] == kind and h['trusted']} for kind in required_kinds}
+        result.update(stale_sources=stale, conflict=result['conflict'] or any(len(v) > 1 for v in versions.values()),
+                      missing_policy_kinds=missing)
+        result['review_required'] = bool(result['review_required'] or stale or result['conflict'] or missing)
+        return result
+
     @staticmethod
     def _stale(value: str) -> bool:
         try:

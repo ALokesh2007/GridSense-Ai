@@ -36,10 +36,20 @@ class MLDataAdapter:
         f=self.analytics.forecast(feeder_id,horizon)
         p=f["peak"]
         return {"prediction":{"horizon":horizon,"load_pct":f["peak_capacity_pct"],
+                              "typical_peak_pct":round(100*f['observed']['typical_daily_peak_kva']/f['rated_capacity_kva'],2),
                               "uncertainty_pct":round(100*(p["upper_kva"]-p["predicted_kva"])/f["rated_capacity_kva"],2),
                               "method":"; ".join(f["assumptions"]),"source":f["evidence"][0],
                               "peak_at":p["timestamp"],"synthetic":True},
                 "verified_at":self._as_of(),"simulated":True}
+
+    def risk(self, asset_id="F-12"):
+        result = self.analytics.risk(asset_id)
+        return {"prediction": {"classification": result['classification'],
+                               "first_expected_overload": result['first_expected_overload'],
+                               "factors": result['contributing_factors'],
+                               "evidence": result['evidence'], "probability": result['probability'],
+                               "source": f"{VERSION}:risk:{asset_id}", "simulated": True},
+                "limitations": result['limitations']}
 
     def model_evaluation(self, asset_id="F-12"):
         evaluation = self.analytics.fitted(asset_id)[4]
@@ -77,4 +87,4 @@ class MLDataAdapter:
         e=next(e for e in self.analytics.events if e["event_id"]=="FE-12")
         return dict(evidence_id=e["event_id"],asset_id=e["asset_id"],related_asset_id=e["related_asset_id"],
                     note="Field note references a different transformer: "+e["text"],
-                    status="unverified",verified_at=None,observed_at=e["observed_at"],simulated=True)
+                    status="unverified",verified_at=None,observed_at=e["observed_at"],delayed=e.get('delayed', False),simulated=True)
