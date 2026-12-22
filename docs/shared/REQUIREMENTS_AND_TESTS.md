@@ -2,7 +2,7 @@
 
 The paper requires at least 20 test cases and targets at least 16 correct outcomes with evidence. These are the team's 28 chosen cases, not a numbered list from the paper. Source: shared PS03 context and the owner brief (original statement images absent from this checkout).
 
-ML branch test run on 2026-12-22: **37 passed** (`python -m pytest -q tests/ml_data`). The evidence below identifies the actual test functions in `tests/ml_data/test_ml_data.py`. **20 team cases have ML/fixture-level PASS evidence; 8 remain BLOCKED for the final team workflow**. No merged-platform score is claimed. Published AI/RAG tests were separately executed together with the earlier ML snapshot (74 passed); API auth, confirmed field actions, real complaint workflow, dispatch and UI are not proven by those prompt tests.
+ML branch test run on 2026-12-22: **37 passed** (`python -m pytest -q tests/ml_data`). The evidence below identifies the actual test functions in `tests/ml_data/test_ml_data.py`. **20 team cases have ML/fixture-level PASS evidence; 8 remain BLOCKED for the final team workflow**. No merged-platform score is claimed. Published AI/RAG tests were separately executed together with the final ML snapshot (75 passed: 38 AI + 37 ML); API auth, confirmed field actions, real complaint workflow, dispatch and UI are not proven by those prompt tests.
 
 | ID | Input/fixture | Expected behaviour | Observed/evidence | Status / owner |
 |---|---|---|---|---|

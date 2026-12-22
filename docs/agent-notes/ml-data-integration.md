@@ -61,6 +61,10 @@ No schema conflict by default: ML fixture has its own file, `GRID_SENSE_ML_DB`; 
 
 ## Evaluation
 
-`OPENBLAS_NUM_THREADS=1 python -m pytest -q tests/ml_data` — 37 passed (2026-12-22; upstream AnyIO/Starlette deprecation warnings only). Temporary AI branch checkout plus prior ML snapshot: 74 passed (38 AI + 36 ML); separate adapter coordinator smoke test passed both specialist routes, 108% peak, disagreement and staff review. Re-run final suite after merging. Synthetic results, not utility accuracy.
+`OPENBLAS_NUM_THREADS=1 python -m pytest -q tests/ml_data` — 37 passed (2026-12-22; upstream AnyIO/Starlette deprecation warnings only). Temporary AI branch checkout with final ML snapshot: 75 passed (38 AI + 37 ML); separate adapter coordinator smoke test passed both specialist routes, 108% peak, disagreement and staff review. Re-run final suite after merging. Synthetic results, not utility accuracy.
 
 F-12 chronological synthetic holdout: 8,088 train hours, 336 calibration hours, 336 test hours (Dec 8–21, 2026 IST). Model MAE 7.618 kVA, RMSE 9.665 kVA; baseline MAE 14.256, RMSE 18.155. Interval holdout coverage 86.6% (not a guarantee). Across all 34 assets, mean asset MAE 4.211 vs 7.636 kVA, model lower on 34/34. F-12 108% script is deliberately calibrated by scenario design and excluded from evaluation. See demo guide for rigorous interpretation and deployment limitations.
+
+## Publication status
+
+AI/RAG [PR #1](https://github.com/ALokesh2007/GridSense-Ai/pull/1) is open. The GitHub CLI lacked credentials, and connected GitHub integration rejected tree and branch writes (HTTP 403, Resource not accessible by integration). A portable Git bundle and PR draft preserve the tested commits. Final merge/deployment remains pending; authorisation and remaining owner PRs are required.
