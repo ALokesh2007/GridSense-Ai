@@ -1,0 +1,5 @@
+# Agent 1: feature/network-ml
+
+Read `docs/shared/` and both attached problem-statement pages. Inspect the real repo and existing tests first. Work only on your assigned branch and confirm its name. Preserve working code. No secrets in git; no API key required for local demo. Follow PROJECT_CONTEXT safety constraints. Implement, run meaningful checks, commit, push and open a PR if access permits. Record base commit, contracts, changes, actual results, blockers and merge instructions in a unique `docs/agent-notes/` file. Tell the human when approval or credentials are required, but continue independent work. Do not claim production readiness without evidence.
+
+Own reproducible synthetic datasets and importer (8–12 feeders, 20–30 transformers, 300–500 sample services, 6–12 months history), F-12 fixture, 24h/7d/30d forecast with baseline and uncertainty, explainable overload risk, anomalies, maintenance priority and what-if analysis. Test the demand and network cases in the shared matrix. Document interfaces and synthetic holdout evaluation.

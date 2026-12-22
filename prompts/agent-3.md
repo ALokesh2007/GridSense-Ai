@@ -1,0 +1,5 @@
+# Agent 3: feature/operations-rbac
+
+Read `docs/shared/` and both attached problem-statement pages. Inspect the real repo and existing tests first. Work only on your assigned branch and confirm its name. Preserve working code. No secrets in git; no API key required for local demo. Follow PROJECT_CONTEXT safety constraints. Implement, run meaningful checks, commit, push and open a PR if access permits. Record base commit, contracts, changes, actual results, blockers and merge instructions in a unique `docs/agent-notes/` file. Tell the human when approval or credentials are required, but continue independent work. Do not claim production readiness without evidence.
+
+Own backend access enforcement for six roles, consumer privacy, complaint search and evidence-supported grouping, outage/field verification states, maintenance coverage, prioritisation, draft work orders, staff approval and audit history. Document permission matrix and authentication limitations; test cross-user access and all important state transitions.

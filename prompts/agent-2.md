@@ -1,0 +1,5 @@
+# Agent 2: feature/assistant-rag
+
+Read `docs/shared/` and both attached problem-statement pages. Inspect the real repo and existing tests first. Work only on your assigned branch and confirm its name. Preserve working code. No secrets in git; no API key required for local demo. Follow PROJECT_CONTEXT safety constraints. Implement, run meaningful checks, commit, push and open a PR if access permits. Record base commit, contracts, changes, actual results, blockers and merge instructions in a unique `docs/agent-notes/` file. Tell the human when approval or credentials are required, but continue independent work. Do not claim production readiness without evidence.
+
+Own cited retrieval, safe document ingestion, multilingual complaint similarity, two agents with restricted tools and a coordinator. Implement local no-key operation; optional existing LLM provider must have beginner setup, `.env.example`, and clear failure messages. Numeric answers use controlled services. Test tool restrictions, evidence, language limitations, prompt injection, stale rules and unverified restoration.

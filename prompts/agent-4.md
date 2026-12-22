@@ -1,0 +1,5 @@
+# Agent 4: feature/ui-integration-deploy
+
+Read `docs/shared/` and both attached problem-statement pages. Inspect the real repo and existing tests first. Work only on your assigned branch and confirm its name. Preserve working code. No secrets in git; no API key required for local demo. Follow PROJECT_CONTEXT safety constraints. Implement, run meaningful checks, commit, push and open a PR if access permits. Record base commit, contracts, changes, actual results, blockers and merge instructions in a unique `docs/agent-notes/` file. Tell the human when approval or credentials are required, but continue independent work. Do not claim production readiness without evidence.
+
+Own React role views, shared memory consolidation, complete F-12 demo, 28-case traceability and actual test results, integration, README and deployment preparation. Integrate other PRs, resolve contract conflicts and run end-to-end checks. Explain SQLite persistent storage, optional keys, security gaps and demo vs production. Publish shared docs early; collect all agent notes and document verified outcomes.
