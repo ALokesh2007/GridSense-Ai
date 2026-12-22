@@ -255,6 +255,7 @@ class WorkbookData:
                 if not asset:
                     raise ValueError('Unknown workbook asset')
                 rows = db.execute('SELECT substr(at,1,10) AS day,MAX(kw) AS peak,COUNT(*) AS readings FROM loads WHERE asset=? GROUP BY day HAVING COUNT(*)>=20 ORDER BY day', (asset_id,)).fetchall()
+                report = json.loads(db.execute('SELECT payload FROM metadata').fetchone()[0])
         if len(rows) < 60:
             raise ValueError('At least 60 complete daily peaks are required')
         dates = [datetime.fromisoformat(row['day']) for row in rows]
@@ -272,15 +273,27 @@ class WorkbookData:
         future = [dates[-1]+timedelta(days=step) for step in range(1,31)]
         predicted = np.maximum(0,model.predict(np.asarray([features(day) for day in future])))
         values = [{'date':day.date().isoformat(),'peak_kw':round(float(value),2),'lower_kw':round(max(0,float(value)-radius),2),'upper_kw':round(float(value)+radius,2)} for day,value in zip(future,predicted)]
-        comparable = asset['unit']=='kW'
+        capacity = asset['capacity']
+        comparable = asset['unit'] == 'kW' and capacity is not None and capacity > 0
+        horizons = []
+        for label, days in [('24h', 1), ('7d', 7), ('30d', 30)]:
+            window = predicted[:days]
+            peak_index = int(np.argmax(window))
+            peak = float(window[peak_index])
+            first_overload = next((day['date'] for day, load in zip(values, window) if load >= capacity), None) if comparable else None
+            horizons.append({
+                'horizon': label, 'predicted_peak_kw': values[peak_index]['peak_kw'],
+                'peak_date': values[peak_index]['date'], 'first_expected_overload': first_overload,
+                'peak_utilization_pct': round(100 * peak / capacity, 2) if comparable else None,
+                'risk': capacity_risk(peak, peak + radius, capacity, comparable),
+            })
         return {'asset_id':asset_id,'area':asset['area'],'as_of':dates[-1].date().isoformat(),'unit':'kW','target':'daily peak load',
                 'method':'Ridge regression with trend, annual seasonality and weekend features; final 30 days held out',
                 'capacity':asset['capacity'],'capacity_unit':asset['unit'],'utilization_comparable':comparable,
                 'holdout_mae_kw':round(float(np.mean(errors)),2),'recent_average_mae_kw':round(float(np.mean(np.abs(y[-holdout:]-baseline))),2),
                 'uncertainty':'Bounds use the 90th percentile of absolute holdout errors; future coverage is not guaranteed.',
-                'horizons':[{'horizon':label,'predicted_peak_kw':round(float(max(predicted[:days])),2),
-                             'peak_utilization_pct':round(100*float(max(predicted[:days]))/asset['capacity'],2) if comparable else None,
-                             'risk':capacity_risk(max(predicted[:days]), max(predicted[:days])+radius, asset['capacity'], comparable)} for label,days in [('24h',1),('7d',7),('30d',30)]],
+                'source': f'workbook:{report["sha256"][:12]}:loads:{asset_id}',
+                'horizons': horizons,
                 'values':values,'synthetic':True,'historical_simulation':True,'approval_required':True,
                 'limitations':['Forecast starts after the workbook history, not the current date.','Transformer overload requires power factor and verified ratings.','No live weather or network state is connected.']}
 

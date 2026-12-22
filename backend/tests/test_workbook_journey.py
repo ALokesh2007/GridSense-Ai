@@ -65,6 +65,12 @@ def test_workbook_forecast_compares_baseline_and_refuses_mixed_unit_risk(dataset
     assert [row['horizon'] for row in feeder['horizons']]==['24h','7d','30d']
     assert feeder['holdout_mae_kw']>=0 and feeder['recent_average_mae_kw']>=0
     assert feeder['horizons'][0]['peak_utilization_pct'] is not None
+    for row, length in zip(feeder['horizons'], (1, 7, 30)):
+        values = feeder['values'][:length]
+        assert row['predicted_peak_kw'] == max(day['peak_kw'] for day in values)
+        assert any(day['peak_kw'] == row['predicted_peak_kw'] and day['date'] == row['peak_date'] for day in values)
+        assert row['risk'] == 'LOW' and row['first_expected_overload'] is None
+    assert all(row['first_expected_overload'] is None for row in transformer['horizons'])
     assert all(row['risk']=='UNVERIFIED_UNITS' and row['peak_utilization_pct'] is None for row in transformer['horizons'])
 
 

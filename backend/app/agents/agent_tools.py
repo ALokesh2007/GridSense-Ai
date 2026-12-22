@@ -39,7 +39,7 @@ class RestrictedToolRegistry:
         if tool == "model_evaluation":
             return self.data.model_evaluation(kwargs.get('asset_id', 'F-12')) if hasattr(self.data, 'model_evaluation') else {'calculation': None, 'limitations': 'Model evaluation unavailable for this data service'}
         if tool == 'risk':
-            return self.data.risk(kwargs.get('asset_id', 'F-12')) if hasattr(self.data, 'risk') else {'prediction': None, 'limitations': 'Risk classification unavailable for this data service'}
+            return self.data.risk(kwargs.get('asset_id', 'F-12'), kwargs.get('horizon', '24h')) if hasattr(self.data, 'risk') else {'prediction': None, 'limitations': 'Risk classification unavailable for this data service'}
         if tool == "weather": return self.data.weather() if hasattr(self.data, 'weather') else {"verified_data": {"condition": "hot and dry", "source": "synthetic weather fixture"}}
         if tool == 'weather_forecast':
             asset_id = kwargs['asset_id']

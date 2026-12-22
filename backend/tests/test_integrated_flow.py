@@ -85,6 +85,13 @@ def test_agents_exchange_structured_f12_evidence(integrated):
     assert any(e['kind'] == 'prediction' and e['source_id'].startswith('ps03-synthetic-v1:') for e in ledger)
     assert any(e['kind'] == 'model_evaluation' and e['source_id'].startswith('ps03-synthetic-v1:') for e in ledger)
     demand = result['agent_results'][0]
+    forecast_rows = demand['handoff']['forecast_horizons']
+    assert [row['horizon'] for row in forecast_rows] == ['24h', '7d', '30d']
+    for row in forecast_rows:
+        assert row['peak_load'] == 1080 and row['unit'] == 'kVA'
+        assert row['risk'] == 'HIGH' and row['capacity'] == 1000
+        assert row['first_expected_overload'] < row['peak_at']
+        assert row['source'] and row['risk_sources']
     assert any('model_mae_kva' in calculation and 'baseline_mae_kva' in calculation for calculation in demand['calculations'])
     assert any(e['kind'] == 'field_observation' and e['source_id'] == 'FE-12' for e in ledger)
     assert any('C-101' in e['source_id'] and e['kind'] == 'complaint_set' for e in ledger)

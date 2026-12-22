@@ -31,6 +31,14 @@ class DemandNetworkAgent:
                 True, ['Workbook evidence is historical and synthetic.'],
                 {'asset_id': 'workbook:' + asset_id, 'workbook_forecast': forecast, 'weather_forecast': weather,
                  'peak_24h_pct': forecasts[0]['peak_utilization_pct'] if forecasts else None,
+                 'forecast_origin': forecast['as_of'] if forecast else None,
+                 'forecast_horizons': [{
+                     'horizon': row['horizon'], 'peak_load': row['predicted_peak_kw'], 'unit': 'kW',
+                     'utilization_pct': row['peak_utilization_pct'], 'peak_at': row['peak_date'],
+                     'risk': row['risk'], 'first_expected_overload': row['first_expected_overload'],
+                     'capacity': forecast['capacity'] if forecast['utilization_comparable'] else None,
+                     'source': forecast['source'],
+                 } for row in forecasts],
                  'review_required': True},
             )
         selected = re.search(r'\b[FT]-\d{2}\b', question.upper())
@@ -38,7 +46,12 @@ class DemandNetworkAgent:
         load = self.tools.call(self.name, "load_history", feeder_id=feeder)
         capacity = self.tools.call(self.name, "capacity", feeder_id=feeder)
         forecasts = [self.tools.call(self.name, "forecast", feeder_id=feeder, horizon=h) for h in ("24h", "7d", "30d")]
-        risk_model = self.tools.call(self.name, 'risk', asset_id=feeder)
+        risks = {
+            forecast['prediction']['horizon']: self.tools.call(
+                self.name, 'risk', asset_id=feeder, horizon=forecast['prediction']['horizon'],
+            ).get('prediction') or {}
+            for forecast in forecasts if forecast.get('prediction')
+        }
         evaluation = self.tools.call(self.name, 'model_evaluation', asset_id=feeder)
         alerts = self.tools.call(self.name, "alerts")
         weather = self.tools.call(self.name, 'weather_forecast', asset_id=feeder)
@@ -46,9 +59,22 @@ class DemandNetworkAgent:
         maintenance = self.tools.call(self.name, "maintenance")
         peak = max((f["prediction"] or {}).get("load_pct", 0) for f in forecasts)
         risk = any(not f.get('prediction') for f in forecasts) or not capacity.get('verified_data') or peak >= 100 or bool((capacity.get("verified_data") or {}).get("capacity_pct", 0) <= peak)
-        risk = risk or (risk_model.get('prediction') or {}).get('classification') == 'HIGH'
+        risk = risk or any(result.get('classification') == 'HIGH' for result in risks.values())
         first = forecasts[0].get('prediction') or {}
-        risk_prediction = risk_model.get('prediction')
+        risk_prediction = risks.get('24h') or None
+        horizon_summary = []
+        for forecast in forecasts:
+            prediction = forecast.get('prediction')
+            if not prediction:
+                continue
+            model_risk = risks[prediction['horizon']]
+            horizon_summary.append({
+                'horizon': prediction['horizon'], 'peak_load': prediction.get('predicted_peak_kva'),
+                'unit': 'kVA', 'utilization_pct': prediction['load_pct'], 'peak_at': prediction.get('peak_at'),
+                'risk': model_risk.get('classification'), 'first_expected_overload': model_risk.get('first_expected_overload'),
+                'capacity': model_risk.get('available_capacity_kva'), 'factors': model_risk.get('factors', []),
+                'source': prediction['source'], 'risk_sources': model_risk.get('evidence', []),
+            })
         return AgentResult(
             self.name, evidence, [load, capacity, alerts, maintenance], [load["calculation"]] + ([evaluation['calculation']] if evaluation.get('calculation') else []),
             [f["prediction"] for f in forecasts if f.get("prediction")] + ([risk_prediction] if risk_prediction else []),
@@ -57,6 +83,7 @@ class DemandNetworkAgent:
             ["Forecast is synthetic and uncertain; it does not authorize switching or dispatch.", "Weather and maintenance fixtures are simulated."],
             {'asset_id': feeder, 'peak_24h_pct': first.get('load_pct'), 'typical_peak_pct': first.get('typical_peak_pct'),
              'peak_at': first.get('peak_at'), 'uncertainty_pct': first.get('uncertainty_pct'),
+             'forecast_origin': first.get('forecast_origin'), 'forecast_horizons': horizon_summary,
              'forecast_source': first.get('source'), 'model_method': first.get('method'),
              'capacity_source': (capacity.get('verified_data') or {}).get('source'),
              'connected_consumers': (capacity.get('verified_data') or {}).get('connected_consumers'),

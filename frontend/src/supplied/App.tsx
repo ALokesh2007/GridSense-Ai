@@ -5,6 +5,7 @@ import PowerNetwork from './PowerNetwork'
 import PowerAnalytics from './PowerAnalytics'
 import EnergyFlows from './EnergyFlows'
 import ConnectedCase from './ConnectedCase'
+import AdminForecastChat from './AdminForecastChat'
 import ServiceDesk from './ServiceDesk'
 import Management, { directories } from './Management'
 import type { Entry, Log } from './ManagementData'
@@ -14,6 +15,8 @@ const EngineerCentre = lazy(() => import('./EngineerCentre'))
 const CustomerSupport = lazy(() => import('./CustomerSupport'))
 const FieldCentre = lazy(() => import('./FieldCentre'))
 const ConsumerPortal = lazy(() => import('./ConsumerPortal'))
+const adminHash = '#admin'
+const forecastHash = '#forecast-assistant'
 const managerHash = '#manager'
 const engineerHash = '#engineer'
 const supportHash = '#support'
@@ -21,7 +24,7 @@ const fieldHash = '#field'
 const consumerHash = '#consumer'
 const serviceDeskHash = '#service-desk'
 const dashboardPaths: Record<string, string> = {
-  admin: managerHash, manager: managerHash, engineer: engineerHash,
+  admin: adminHash, manager: managerHash, engineer: engineerHash,
   support: supportHash, technician: fieldHash, consumer: consumerHash,
 }
 type Session = { id: string; role: string; masked_name: string }
@@ -241,6 +244,7 @@ function DetailDialog({ panel, close, open, readAlerts, session }: { panel: Pane
 }
 
 export default function App() {
+  const [adminDashboard, setAdminDashboard] = useState(() => [adminHash, forecastHash].includes(window.location.hash))
   const [manager, setManager] = useState(() => window.location.hash === managerHash)
   const [engineer, setEngineer] = useState(() => window.location.hash === engineerHash)
   const [support, setSupport] = useState(() => window.location.hash === supportHash)
@@ -254,7 +258,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [workspaceLoading, setWorkspaceLoading] = useState(true)
   const [workspaceError, setWorkspaceError] = useState('')
-  const [loginName, setLoginName] = useState('manager')
+  const [loginName, setLoginName] = useState(() => adminDashboard ? 'admin' : 'manager')
   const [loginPassword, setLoginPassword] = useState('')
   const versions = useRef<Record<string, number>>({})
   const [activity, setActivity] = useState<Log[]>([])
@@ -270,6 +274,7 @@ export default function App() {
   useEffect(() => {
     const sync = () => {
       const hash = window.location.hash
+      setAdminDashboard([adminHash, forecastHash].includes(hash))
       setManager(hash === managerHash)
       setEngineer(hash === engineerHash)
       setSupport(hash === supportHash)
@@ -307,6 +312,7 @@ export default function App() {
   const enterField = () => { setProfileOpen(false); setPanel(null); setField(true); window.location.hash = fieldHash }
   const leaveManager = () => {
     window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    setAdminDashboard(false)
     setManager(false)
     setEngineer(false)
     setSupport(false)
@@ -368,7 +374,7 @@ export default function App() {
       return undefined
     }
   }
-  const requestedRole = manager ? 'manager' : engineer ? 'engineer' : support ? 'support' : field ? 'technician' : consumer ? 'consumer' : null
+  const requestedRole = manager ? 'manager' : engineer ? 'engineer' : support ? 'support' : field ? 'technician' : consumer ? 'consumer' : adminDashboard ? 'admin' : null
   const roleAllowed = !requestedRole || session?.role === 'admin' || session?.role === requestedRole || (session?.role === 'manager' && requestedRole === 'engineer')
   const roleReady = requestedRole && session && roleAllowed && !workspaceLoading
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
@@ -393,6 +399,7 @@ export default function App() {
     if (directory === null) return
     if (!recordId) document.getElementById('management-heading')?.focus()
   }, [directory])
+  const showAdminTools = session?.role === 'admin' && (!requestedRole || adminDashboard)
   const showSignIn = (deskOnly || requestedRole) && !workspaceLoading && (!session || !roleAllowed)
   return <>
     {workspaceError && <div role="alert" className="fixed left-4 right-4 top-3 z-[100] mx-auto max-w-xl rounded-xl bg-[#fff0df] p-4 text-sm font-bold text-[#70440f] shadow-xl">
@@ -420,7 +427,7 @@ export default function App() {
       </div>
       <ServiceDesk key={session.id} role={session.role}/>
     </div>}
-    {!deskOnly && <main hidden={Boolean(requestedRole)} className="mx-auto max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
+    {!deskOnly && <main hidden={Boolean(requestedRole && (!adminDashboard || !roleReady))} className="mx-auto max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
     <div className="overflow-hidden rounded-[28px] border border-white bg-[#f5f5ef] shadow-[0_18px_65px_#32362923]">
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-[#f6f6f1] px-3 py-2 sm:px-5 min-[1100px]:min-h-[68px]">
         <button ref={home} type="button" onClick={() => { setPanel(null); setDirectory(null); setNavPage(0) }} aria-label="Kinetiq overview" className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-0.5">
@@ -453,6 +460,7 @@ export default function App() {
           <button type="button" aria-label="Next management modules" disabled={navPage === navPages - 1} onClick={() => setNavPage(page => page + 1)} className={`${iconButton} bg-sector-sky disabled:cursor-default disabled:bg-[#f0f1eb] disabled:text-[#6b7468]`}><Icon name="next" size={16}/></button>
         </nav>
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {showAdminTools && <a href={forecastHash} className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full bg-sector-sky px-3 text-sm font-extrabold hover:bg-sector-blue"><Icon name="bolt" size={16}/> AI load forecast</a>}
           <button type="button" aria-label={unread ? 'Notifications, 2 unread' : 'Notifications'} aria-haspopup="dialog" onClick={() => setPanel('Notifications')} className={`${iconButton} relative bg-white`}><Icon name="bell" size={19}/>{unread && <span className="absolute top-[9px] right-[10px] size-2 rounded-full border border-white bg-[#c97432]"/>}</button>
           <div ref={profile} className="relative" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setProfileOpen(false) }}>
             <button ref={profileButton} type="button" aria-label={`${session?.masked_name || 'Guest'} profile`} aria-expanded={profileOpen} aria-controls="profile-dropdown" onClick={() => setProfileOpen(!profileOpen)} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-white p-1 pr-2 text-left hover:bg-[#e9ece3] sm:pr-3">
@@ -461,6 +469,8 @@ export default function App() {
             <div id="profile-dropdown" hidden={!profileOpen} className="absolute top-full right-0 mt-2 w-60 rounded-2xl border border-white bg-[#fafaf5] p-3 shadow-xl">
               <div className="px-2 pt-1 pb-2 text-sm"><strong className="block">{session?.masked_name || 'Guest'}</strong><span className="text-muted">{session?.role || 'Sign in required'}</span></div>
               <button type="button" onClick={() => { setProfileOpen(false); profileButton.current?.focus(); setPanel('Profile') }} className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl bg-[#edf0e5] px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">View profile <Icon name="arrow" size={15}/></button>
+              <a href={adminHash} onClick={() => { setProfileOpen(false); setLoginName('admin') }} className="mt-1 flex min-h-11 items-center justify-between rounded-xl px-3 text-sm font-extrabold hover:bg-[#e4e9d9]">Admin dashboard <Icon name="arrow" size={15}/></a>
+              {session && <button type="button" onClick={() => {setProfileOpen(false); void signOut()}} className="mt-1 flex min-h-11 w-full items-center rounded-xl px-3 text-sm font-extrabold hover:bg-[#e4e9d9]">Sign out</button>}
               <button type="button" onClick={enterManager} className="mt-1 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">Manager Control Centre <Icon name="arrow" size={15}/></button>
               <button type="button" onClick={enterEngineer} className="mt-1 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">Engineer Control Centre <Icon name="arrow" size={15}/></button>
               <button type="button" onClick={enterSupport} className="mt-1 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">Customer Support Centre <Icon name="arrow" size={15}/></button>
@@ -469,6 +479,11 @@ export default function App() {
           </div>
         </div>
       </header>
+      {showAdminTools && <div className="p-3 sm:p-4">
+        <AdminForecastChat key={session.id} ask={(question, signal) => apiJson('/api/chat', {
+          method: 'POST', body: JSON.stringify({ question }), signal,
+        })}/>
+      </div>}
       {directory !== null && <Management key={directory} index={directory} recordId={recordId} workspace={workspace} logs={activity} go={goDirectory} update={updateRecord} close={() => { closeDirectory(); home.current?.focus() }}/>}
       <div hidden={directory !== null} className={`${directory === null ? 'grid' : 'hidden'} relative isolate gap-3 p-3 sm:grid-cols-2 sm:p-4 min-[1100px]:grid-cols-[minmax(0,1.9fr)_minmax(0,.9fr)_minmax(0,1fr)] min-[1100px]:grid-rows-[120px_238px_318px]`}>
         <div aria-hidden="true" className="absolute inset-0 -z-20 bg-[linear-gradient(115deg,#cfe4e9_25%,#eeeee7_70%,#e7ebE8)]"/>
