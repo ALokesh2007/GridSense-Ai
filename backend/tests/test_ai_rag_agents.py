@@ -73,6 +73,35 @@ def test_optional_provider_is_explicit_and_no_key_is_safe():
         provider.generate("hello")
 
 
+def test_gemini_explains_only_aggregate_findings_and_preserves_local_result(coordinator, monkeypatch):
+    provider = OptionalProvider(provider="gemini", api_key="test-key")
+    prompts = []
+    def generate(prompt):
+        prompts.append(prompt)
+        return 'The demand forecast is above rated capacity. The mapped complaint reports require staff review.'
+
+    monkeypatch.setattr(provider, 'generate', generate)
+    coordinator.provider = provider
+    question = 'F-12 forecast and low voltage complaints with confidential text DemoCustomerName'
+    result = coordinator.run(question)
+    assert len(prompts) == 1
+    assert 'DemoCustomerName' not in prompts[0] and 'Village A' not in prompts[0]
+    assert '"predicted_24h_peak_percent_of_capacity": 108.0' in prompts[0]
+    assert '"mapped_complaint_count"' in prompts[0]
+    assert result['gemini_explanation']
+    assert result['route'] == ['demand_network', 'consumer_field']
+    assert result['case_brief']['staff_review_required']
+
+    def unavailable(prompt):
+        raise RuntimeError('Gemini quota reached')
+
+    monkeypatch.setattr(provider, 'generate', unavailable)
+    fallback = coordinator.run(question)
+    assert fallback['gemini_explanation'] is None
+    assert fallback['mode'] == 'local-deterministic'
+    assert fallback['case_brief'] == result['case_brief']
+
+
 def test_rag_persistence_keeps_uploaded_text_untrusted(tmp_path):
     db = tmp_path / "rag.sqlite"
     first = DocumentStore(db_path=str(db))

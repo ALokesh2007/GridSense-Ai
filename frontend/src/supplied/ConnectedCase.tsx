@@ -19,6 +19,8 @@ type ChatResponse = {
   answer: string; case_brief?: CaseBrief | null; evidence: Citation[]; handoff_trace: { from: string; to: string }[]
   classification: string; route: string[]; retrieval_method: string; weather_forecast?: WeatherPrediction
   embedding?: { model: string; dimensions: number } | null
+  gemini_explanation?: string | null
+  provider_error?: string | null
 }
 
 const question = 'F-12 forecast, low voltage complaints, field note and maintenance'
@@ -114,6 +116,11 @@ export default function ConnectedCase() {
       <p className="font-extrabold">{result.classification.replaceAll('_',' ')} · {result.route.map(agent => agent === 'demand_network' ? 'A1 Demand and Network Risk' : agent === 'consumer_field' ? 'A2 Consumer and Field' : 'Knowledge base').join(' + ')}</p>
       {result.embedding && <p>RAG embeddings <strong>{result.embedding.model}</strong> · {result.embedding.dimensions} dimensions</p>}
       {!current && <p>{result.answer}</p>}
+      {result.gemini_explanation && <div className="rounded-lg bg-white p-3">
+        <strong>Gemini explanation · draft</strong>
+        <p className="mt-1">{result.gemini_explanation}</p>
+      </div>}
+      {result.provider_error && <p className="text-muted">Using local findings. {result.provider_error}</p>}
       <details><summary className="cursor-pointer font-bold">Retrieved sources · {result.retrieval_method}</summary><ul className="mt-2 space-y-1">
         {result.evidence.map((source, i) => <li key={`${source.source_id}-${i}`}>{source.title} · {source.source_id} · {source.page_or_row ?? source.effective_date}</li>)}
       </ul></details>

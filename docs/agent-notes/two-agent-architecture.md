@@ -45,7 +45,9 @@ Qdrant uses one local vector collection. The retriever scopes candidates by data
 
 A1 uses the existing validated demand model, overload and anomaly calculations. Its weather model reports recent observations and forecasts for 24 hours, 7 days and 30 days, with dated source references and ranges based on the final 30 days of historical error. Workbook records provide high and low temperatures and rainfall where available. The PS03 fixture supplies its temperature proxy only. The workbook series represents all sample cities and begins forecasting after the workbook cutoff. These are synthetic weather projections.
 
-The demo uses BGE-M3 dense embeddings, keyword matching and local Qdrant. Allow the initial weight download, then set `GRID_SENSE_EMBEDDING_LOCAL_ONLY=1` for offline startup. The control room reports the embedding model and the vector dimension used for each retrieval. The graph invokes the two constrained tool-backed specialists directly. The optional generation provider can suggest an already retrieved citation.
+The demo uses BGE-M3 dense embeddings, keyword matching and local Qdrant. Allow the initial weight download, then set `GRID_SENSE_EMBEDDING_LOCAL_ONLY=1` for offline startup. The control room reports the embedding model and the vector dimension used for each retrieval. The graph invokes the two constrained tool-backed specialists directly.
+
+The demo runs without API keys by default. For an optional plain-language draft in the TSX evidence desk, create one key in [Google AI Studio](https://aistudio.google.com/apikey) and set `GRID_SENSE_LLM_PROVIDER=gemini` and `GEMINI_API_KEY` in the repository root `.env`. Restart the backend after saving. The default model is `gemini-3.1-flash-lite`; use `GEMINI_MODEL` to override it. One request can explain the combined findings. The request carries only selected aggregate metrics and status flags. Local findings and citations remain available when Gemini is disabled, unavailable, or over quota.
 
 Example questions for the control room:
 

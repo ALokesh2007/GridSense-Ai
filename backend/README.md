@@ -32,9 +32,10 @@ grid state.
 The controlled tools read named operations from an in-memory SQLite database
 seeded with labelled synthetic F-12 records and use Pandas for calculations.
 They do not accept model-generated SQL. Set `GRID_SENSE_MAX_UPLOAD_MB` to alter
-the upload limit. If `GRID_SENSE_LLM_PROVIDER=gemini`, the optional provider
-adapter reads `.env` and uses grounded citations; errors fall back to the local
-answer path.
+the upload limit. Set `GRID_SENSE_LLM_PROVIDER=gemini` and `GEMINI_API_KEY` in
+the repository root `.env` to enable a short explanation of aggregate findings.
+The TSX evidence desk labels the explanation as a draft and continues to show
+local findings and citations if Gemini is unavailable.
 
 For the published synthetic ML branch, set `GRID_SENSE_DATA_SERVICE=ml`. Set
 `GRID_SENSE_RAG_DB` to a controlled writable SQLite path when RAG persistence is

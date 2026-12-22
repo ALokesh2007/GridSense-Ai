@@ -6,7 +6,7 @@ from ..agents.consumer_field import ConsumerFieldAgent
 from ..agents.demand_risk import DemandNetworkAgent
 from ..caseflow import REQUIRED_POLICIES, build_case_brief
 from ..orchestration.workflow import build_graph
-from ..provider import OptionalProvider
+from ..provider import OptionalProvider, explanation_facts
 from ..safety import mask_pii, safety_review
 from .classifier import classify
 from .retriever import DocumentStore
@@ -156,16 +156,10 @@ class RAGEngine:
         elif network and any(word in masked.casefold() for word in ('weather', 'temperature', 'rain')):
             answer += ' Weather history is unavailable for the selected asset.'
         provider_error = None
-        provider_used = False
-        if self.provider.enabled and not unsafe:
-            grounded = "Answer only from these citations and preserve the review requirement: " + "; ".join(h["citation"] for h in retrieval["results"])
+        gemini_explanation = None
+        if self.provider.enabled and not unsafe and not retrieval.get('prompt_injection_sources'):
             try:
-                # Provider output is advisory and cannot replace verified claims or review decisions.
-                suggestion = self.provider.generate(masked + "\n" + grounded + '\nReturn only one cited source_id to highlight, with no other text.')
-                allowed = {h['source_id'] for h in retrieval['results']}
-                if suggestion.strip() in allowed:
-                    answer += ' Suggested source to review: '+suggestion.strip()+'.'
-                    provider_used = True
+                gemini_explanation = self.provider.explain(explanation_facts(network, field_result, review))
             except RuntimeError as exc:
                 provider_error = str(exc)
         emit('rag.validated', 'central_rag', 'staff_review', {'review_required': review, 'conflicts': conflicts, 'review_reasons': (case_brief or {}).get('review_reasons', [])})
@@ -175,7 +169,8 @@ class RAGEngine:
             "embedding": retrieval.get("embedding"),
             "evidence": retrieval["results"], "agent_results": [asdict(a) for a in agents],
             "conflicts": conflicts, "staff_review_required": review, "safety_reasons": safety_reasons,
-            "mode": "optional-provider" if provider_used else "local-deterministic", "provider_error": provider_error,
+            "mode": "optional-provider" if gemini_explanation else "local-deterministic",
+            "gemini_explanation": gemini_explanation, "provider_error": provider_error,
             "tool_permissions": {a.agent: sorted(self.tools.permissions[a.agent]) for a in agents},
             "handoff_trace": handoff_trace, "cross_agent_findings": cross_agent_findings, "evidence_ledger": evidence_ledger,
             "case_brief": case_brief,
