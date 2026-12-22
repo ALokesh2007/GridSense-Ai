@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 from .rag.rag_engine import RAGEngine
 from .communication import draft_update
 from .data_factory import create_data_service
+from .email_verification import EmailVerification
 from .operations import AuthService, CSRF_COOKIE, OperationsStore, SESSION_COOKIE, draft_is_safe, role_to_ai
 from .rag.ingestion import Chunk, IngestionError
 from .rag.retriever import DocumentStore
@@ -47,6 +48,11 @@ class SearchRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=8, max_length=256)
+
+
+class VerifyEmailRequest(BaseModel):
+    challenge_id: str = Field(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")
+    code: str = Field(pattern=r"^[0-9]{6}$")
 
 
 class ComplaintCreate(BaseModel):
@@ -106,7 +112,8 @@ def create_app() -> FastAPI:
     store.add(Chunk("OUT-001", "Outage procedure", "2026.1", "2026-03-01", "page 2", "Only authorised staff may approve switching, dispatch, public communication, or restoration confirmation.", "outage-procedure"))
     store.add(Chunk("COMMS-001", "Communication guidelines", "2026.1", "2026-03-05", "page 1", "Use masked personal information and label drafts; do not claim an unverified restoration.", "communication"))
     data_service = create_data_service()
-    auth = AuthService()
+    email_verification = EmailVerification()
+    auth = AuthService(email_verification_required=email_verification.enabled)
     operations = OperationsStore()
     if hasattr(data_service, 'analytics'):
         operations.service_registry = {row['service_id']: {**row, 'mapping_source': 'synthetic-service-record'} for row in data_service.analytics.bundle['services']}
@@ -232,6 +239,17 @@ def create_app() -> FastAPI:
     @app.get("/health")
     def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "embedding_model": os.getenv('GRID_SENSE_EMBEDDING_MODEL') or None, "rag_warmup": app.state.rag_warmup, "central_rag": "hybrid policy and structured evidence", "orchestration": "LangGraph", "vector_store": "Qdrant local", "specialist_agents": ["demand_network", "consumer_field"], "data_service": type(getattr(data_service, "data", data_service)).__name__, "evidence_adapter": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session", "deployment_ready": False, "deployment_scope": "synthetic single-host demonstration"}
 
+    def complete_sign_in(user: dict, response: Response):
+        token, expires = auth.create_session(user)
+        csrf = secrets.token_urlsafe(24)
+        response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
+        response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
+        audit(user, "auth.login", "success")
+        profile = auth.profile(user)
+        profile["session_expires_at"] = expires.isoformat()
+        profile["csrf_required"] = True
+        return profile
+
     @app.post("/api/auth/login")
     def login(payload: LoginRequest, response: Response, http_request: Request):
         client_key = http_request.client.host if http_request.client else "unknown"
@@ -242,15 +260,20 @@ def create_app() -> FastAPI:
             auth.record_failure(payload.username, client_key)
             raise HTTPException(status_code=401, detail="Invalid credentials")
         auth.record_success(payload.username, client_key)
-        token, expires = auth.create_session(user)
-        csrf = secrets.token_urlsafe(24)
-        response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
-        response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
-        audit(user, "auth.login", "success")
-        profile = auth.profile(user)
-        profile["session_expires_at"] = expires.isoformat()
-        profile["csrf_required"] = True
-        return profile
+        if email_verification.enabled:
+            challenge = email_verification.start(user['username'], user['email'])
+            return JSONResponse(challenge, status_code=202)
+        return complete_sign_in(user, response)
+
+    @app.post("/api/auth/verify-email")
+    def verify_email(payload: VerifyEmailRequest, response: Response):
+        if not email_verification.enabled:
+            raise HTTPException(404, 'Email verification is disabled')
+        username = email_verification.consume(payload.challenge_id, payload.code)
+        user = auth.users.get(username)
+        if not user or user['status'] != 'active':
+            raise HTTPException(400, 'Invalid or expired verification code. Try again or start a new sign-in.')
+        return complete_sign_in(user, response)
 
     @app.post("/api/auth/logout", status_code=204)
     def logout(request: Request, response: Response):

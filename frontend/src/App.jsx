@@ -30,6 +30,7 @@ import { Approvals, Audit, Field } from './Operations.jsx'
 import Assistant from './Assistant.jsx'
 import CaseCenter from './CaseCenter.jsx'
 import ServiceDesk from './supplied/ServiceDesk'
+import EmailCodeForm from './supplied/EmailCodeForm'
 const icons = {
   overview: LayoutDashboard,
   case: Workflow,
@@ -43,6 +44,7 @@ const icons = {
 function Login({ onSession, onBack, onPreview }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [emailChallenge, setEmailChallenge] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -52,7 +54,9 @@ function Login({ onSession, onBack, onPreview }) {
     setBusy(true)
     setError('')
     try {
-      onSession(await api.login({ username, password }))
+      const result = await api.login({ username, password })
+      if (result.verification_required) setEmailChallenge(result)
+      else onSession(result)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -102,7 +106,10 @@ function Login({ onSession, onBack, onPreview }) {
           technician, manager, consumer. Demo password: grid-sense-local.
 
         </Notice>
-        <form className="form" onSubmit={login}>
+        {emailChallenge ? <EmailCodeForm challenge={emailChallenge}
+          verify={async (challengeId, code) => onSession(await api.verifyEmail(challengeId, code))}
+          restart={() => setEmailChallenge(null)} className="form" buttonClass="btn primary"/> :
+          <form className="form" onSubmit={login}>
           <label>
             Username
             <input
@@ -136,7 +143,7 @@ function Login({ onSession, onBack, onPreview }) {
             <LogIn size={18} />
             {busy ? 'Connecting…' : 'Sign in'}
           </button>
-        </form>
+        </form>}
         <ErrorText error={error} />
         <button className="btn secondary block" onClick={resume} disabled={busy}>
           Use existing server session

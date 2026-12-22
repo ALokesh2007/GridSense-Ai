@@ -1,4 +1,5 @@
 import LiveCaseFlow from './LiveCaseFlow'
+import EmailCodeForm, { type EmailChallenge } from './EmailCodeForm'
 import WeatherForecast, { type WeatherPrediction } from './WeatherForecast'
 import { useEffect, useState, type FormEvent } from 'react'
 
@@ -39,7 +40,10 @@ async function jsonRequest<T>(path: string, options: RequestInit = {}): Promise<
   if (options.body) headers.set('Content-Type', 'application/json')
   if (method !== 'GET' && path !== '/api/auth/login') headers.set('X-CSRF-Token', csrfToken())
   const response = await fetch(path, { ...options, headers, credentials: 'include' })
-  if (!response.ok) throw new Error(response.status === 401 ? 'Sign in is required.' : response.status === 403 ? 'This role cannot open the combined case.' : `Backend returned ${response.status}.`)
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Backend returned ${response.status}.`)
+  }
   return response.json() as Promise<T>
 }
 
@@ -48,6 +52,7 @@ export default function ConnectedCase() {
   const [checking, setChecking] = useState(true)
   const [username, setUsername] = useState('manager')
   const [password, setPassword] = useState('')
+  const [emailChallenge, setEmailChallenge] = useState<EmailChallenge | null>(null)
   const [result, setResult] = useState<ChatResponse | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -69,15 +74,30 @@ export default function ConnectedCase() {
     setBusy(true)
     setError('')
     try {
-      await jsonRequest('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
-      setSession(await jsonRequest<Session>('/api/auth/me'))
-      window.dispatchEvent(new Event('gridsense-session-changed'))
+      const result = await jsonRequest<Session | EmailChallenge>('/api/auth/login', {
+        method: 'POST', body: JSON.stringify({ username, password }),
+      })
+      if ('verification_required' in result) setEmailChallenge(result)
+      else await finishSignIn()
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Sign-in failed.')
     } finally {
       setPassword('')
       setBusy(false)
     }
+  }
+
+  async function finishSignIn() {
+    setSession(await jsonRequest<Session>('/api/auth/me'))
+    setEmailChallenge(null)
+    window.dispatchEvent(new Event('gridsense-session-changed'))
+  }
+
+  async function verifyEmail(challengeId: string, code: string) {
+    await jsonRequest('/api/auth/verify-email', {
+      method: 'POST', body: JSON.stringify({ challenge_id: challengeId, code }),
+    })
+    await finishSignIn()
   }
 
   async function loadCase(request = question) {
@@ -105,7 +125,10 @@ export default function ConnectedCase() {
       </div>
       <a href="#service-desk" className="inline-flex min-h-11 items-center rounded-full bg-sector-charcoal px-5 text-sm font-extrabold text-white">Open the service desk</a>
     </div>
-    {checking ? <p role="status" className="mt-6 text-sm text-muted">Checking server session…</p> : !session ? <form onSubmit={login} className="mt-6 flex flex-wrap items-end gap-3 rounded-2xl bg-sector-ivory p-4">
+    {checking ? <p role="status" className="mt-6 text-sm text-muted">Checking server session…</p> : !session ? emailChallenge ? <EmailCodeForm challenge={emailChallenge} verify={verifyEmail}
+      restart={() => setEmailChallenge(null)} className="mt-6 grid max-w-md gap-3 rounded-2xl bg-sector-ivory p-4"
+      buttonClass="min-h-11 rounded-full bg-sector-charcoal px-5 text-sm font-extrabold text-white disabled:opacity-50"/> :
+      <form onSubmit={login} className="mt-6 flex flex-wrap items-end gap-3 rounded-2xl bg-sector-ivory p-4">
       <label className="grid gap-1 text-sm font-bold">Demo username<input className="min-h-11 rounded-xl border border-sector-charcoal/20 bg-white px-3" value={username} onChange={event => setUsername(event.target.value)} autoComplete="username" required /></label>
       <label className="grid gap-1 text-sm font-bold">Password<input className="min-h-11 rounded-xl border border-sector-charcoal/20 bg-white px-3" type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required /></label>
       <button type="submit" disabled={busy} className="min-h-11 rounded-full bg-sector-charcoal px-5 text-sm font-extrabold text-white disabled:opacity-50">{busy ? 'Signing in…' : 'Sign in to load case'}</button>

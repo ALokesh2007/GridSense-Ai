@@ -6,6 +6,7 @@ import PowerAnalytics from './PowerAnalytics'
 import EnergyFlows from './EnergyFlows'
 import ConnectedCase from './ConnectedCase'
 import AdminForecastChat, { type ForecastDataset } from './AdminForecastChat'
+import EmailCodeForm, { type EmailChallenge } from './EmailCodeForm'
 import ServiceDesk from './ServiceDesk'
 import Management, { directories } from './Management'
 import type { Entry, Log } from './ManagementData'
@@ -267,6 +268,8 @@ export default function App() {
   const [workspaceError, setWorkspaceError] = useState('')
   const [loginName, setLoginName] = useState(() => adminDashboard ? 'admin' : 'manager')
   const [loginPassword, setLoginPassword] = useState('')
+  const [emailChallenge, setEmailChallenge] = useState<EmailChallenge | null>(null)
+  const [signingIn, setSigningIn] = useState(false)
   const versions = useRef<Record<string, number>>({})
   const [activity, setActivity] = useState<Log[]>([])
   const [recordId, setRecordId] = useState<string | null>(null)
@@ -386,12 +389,32 @@ export default function App() {
   const roleReady = requestedRole && session && roleAllowed && !workspaceLoading
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (signingIn) return
+    setSigningIn(true)
+    setWorkspaceError('')
     try {
-      await apiJson('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: loginName, password: loginPassword }) })
+      const result = await apiJson<Session | EmailChallenge>('/api/auth/login', {
+        method: 'POST', body: JSON.stringify({ username: loginName, password: loginPassword }),
+      })
+      if ('verification_required' in result) setEmailChallenge(result)
+      else await finishSignIn()
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : 'Sign-in failed')
+    } finally {
       setLoginPassword('')
-      await refreshWorkspace()
-      window.dispatchEvent(new Event('gridsense-session-changed'))
-    } catch (error) { setWorkspaceError(error instanceof Error ? error.message : 'Sign-in failed') }
+      setSigningIn(false)
+    }
+  }
+  async function finishSignIn() {
+    setEmailChallenge(null)
+    await refreshWorkspace()
+    window.dispatchEvent(new Event('gridsense-session-changed'))
+  }
+  async function verifyEmail(challengeId: string, code: string) {
+    await apiJson('/api/auth/verify-email', {
+      method: 'POST', body: JSON.stringify({ challenge_id: challengeId, code }),
+    })
+    await finishSignIn()
   }
   const signOut = async () => {
     try {
@@ -415,10 +438,13 @@ export default function App() {
     {showSignIn && <section className="mx-auto mt-12 max-w-md rounded-2xl bg-white p-6 shadow-lg">
       <h1 className="font-display text-3xl">Server sign-in required</h1>
       <p className="mt-2 text-sm">Sign in to {deskOnly ? 'the service desk' : 'the ' + requestedRole + ' dashboard'}.</p>
-      {!session ? <form onSubmit={signIn} className="mt-4 grid gap-3">
+      {!session ? emailChallenge ? <EmailCodeForm challenge={emailChallenge} verify={verifyEmail}
+        restart={() => setEmailChallenge(null)} className="mt-4 grid gap-3"
+        buttonClass="rounded-lg bg-sector-charcoal p-3 font-bold text-white disabled:opacity-50"/> :
+        <form onSubmit={signIn} className="mt-4 grid gap-3">
         <label className="grid gap-1 text-sm font-bold">Username<input autoComplete="username" className="rounded-lg border p-3" value={loginName} onChange={event=>setLoginName(event.target.value)} required /></label>
         <label className="grid gap-1 text-sm font-bold">Password<input type="password" autoComplete="current-password" className="rounded-lg border p-3" value={loginPassword} onChange={event=>setLoginPassword(event.target.value)} required /></label>
-        <button className="rounded-lg bg-sector-charcoal p-3 font-bold text-white">Sign in</button>
+        <button disabled={signingIn} className="rounded-lg bg-sector-charcoal p-3 font-bold text-white disabled:opacity-50">{signingIn ? 'Signing in…' : 'Sign in'}</button>
       </form> : <>
         <p className="mt-4 text-sm font-bold">Signed in as {session.role}. This page requires {requestedRole} access.</p>
         <button type="button" className="mt-4 mr-4 text-sm font-bold underline" onClick={() => void signOut()}>Sign out</button>

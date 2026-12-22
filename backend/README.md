@@ -55,6 +55,31 @@ logins are throttled. The development fixture creates `admin`, `manager`,
 `GRID_SENSE_LOCAL_PASSWORD` (default `grid-sense-local`). Configure
 `GRID_SENSE_USERS_JSON` with pre-hashed passwords for a shared environment.
 
+### Email verification with EmailJS
+
+To require a code after password sign-in, connect a sending service in the
+[EmailJS dashboard](https://dashboard.emailjs.com/). Create a dedicated template
+with `{{to_email}}` in **To Email** and `{{verification_code}}` and
+`{{expires_minutes}}` in the body. In **Account → Security**, enable sending
+from non-browser applications and enable private-key authorization. The backend
+calls the [EmailJS send API](https://www.emailjs.com/docs/rest-api/send/).
+
+In the gitignored backend `.env`, set `EMAILJS_SERVICE_ID`,
+`EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY` and `EMAILJS_PRIVATE_KEY`.
+Configure `GRID_SENSE_USERS_JSON` with each account's existing role, password
+hash, and email address. Use distinct account credentials and the address
+assigned to that account. Set `GRID_SENSE_EMAIL_VERIFICATION=1` and restart the
+backend. Missing credentials or active account emails prevent startup in this
+mode. The setting defaults to `0` for the local password-only demo.
+
+After a valid password, `POST /api/auth/login` responds with HTTP 202, a
+challenge ID and a masked email. Send the challenge ID and the entered code to
+`POST /api/auth/verify-email` to create the usual eight-hour session. Codes
+expire after five minutes, allow five attempts and can only be used once.
+Starting another send is limited to once per minute per account. Pending
+challenges are held by the single backend process and expire on restart.
+Password-only sessions require a fresh sign-in after you enable verification.
+
 Set `GRID_SENSE_OPERATIONS_DB` and `GRID_SENSE_SESSION_DB` to SQLite paths to
 preserve operational records and hashed sessions across local restarts. Empty
 values use isolated in-memory state for tests.

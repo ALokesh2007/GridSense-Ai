@@ -50,7 +50,10 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
                 : result.status >= 500
                   ? 'Backend service unavailable.'
                   : 'The request could not be completed.'
-      throw new ApiError(msg, result.status)
+      const authError = ['/api/auth/login', '/api/auth/verify-email'].includes(path)
+        ? await result.json().catch(() => null)
+        : null
+      throw new ApiError(typeof authError?.detail === 'string' ? authError.detail : msg, result.status)
     }
     if (result.status === 204) return null
     try {
@@ -74,7 +77,13 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
     whatIf: (body) => request('/api/ml/what-if', { method: 'POST', body }),
     session,
     login: async (credentials) => {
-      await request('/api/auth/login', { method: 'POST', body: credentials })
+      const result = await request('/api/auth/login', { method: 'POST', body: credentials })
+      return result?.verification_required ? result : session()
+    },
+    verifyEmail: async (challengeId, code) => {
+      await request('/api/auth/verify-email', {
+        method: 'POST', body: { challenge_id: challengeId, code },
+      })
       return session()
     },
     logout: () => request('/api/auth/logout', { method: 'POST' }),

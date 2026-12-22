@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -71,8 +72,9 @@ class AuthService:
     with pre-hashed passwords.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, email_verification_required: bool = False) -> None:
         self._lock = threading.RLock()
+        self.email_verification_required = email_verification_required
         self.users: dict[str, dict[str, Any]] = self._load_users()
         self.sessions: dict[str, tuple[str, datetime]] = {}
         self.failed_attempts: dict[tuple[str, str], list[datetime]] = {}
@@ -89,9 +91,10 @@ class AuthService:
         db.commit()
         return db
 
-    @staticmethod
-    def _token_hash(token: str) -> str:
-        return hashlib.sha256(token.encode()).hexdigest()
+    def _token_hash(self, token: str) -> str:
+        # Sessions created by password-only sign-in are invalid when email verification is enabled.
+        key = 'email-verified:' + token if self.email_verification_required else token
+        return hashlib.sha256(key.encode()).hexdigest()
 
     def rate_limited(self, username: str, client_key: str) -> bool:
         cutoff = datetime.now(timezone.utc) - timedelta(minutes=1)
@@ -135,12 +138,18 @@ class AuthService:
                 if not isinstance(password, str) or len(password) < 8:
                     raise RuntimeError("Local passwords must be at least 8 characters")
                 password_hash = _password_hash(password)
+            email = str(item.get('email') or '').strip()
+            status = str(item.get('status') or 'active')
+            if self.email_verification_required and status == 'active':
+                if len(email) > 254 or not re.fullmatch(r'[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+', email):
+                    raise RuntimeError(f'Email verification requires a valid email for account {username}')
             users[username] = {
                 "id": str(item.get("id") or f"USR-{username}"),
                 "username": username,
                 "display_name": str(item.get("display_name") or username),
                 "role": role,
-                "status": str(item.get("status") or "active"),
+                "status": status,
+                "email": email,
                 "password_hash": password_hash,
             }
         return users
