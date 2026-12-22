@@ -23,7 +23,7 @@ class RestrictedToolRegistry:
             return self.data.capacity(kwargs.get("feeder_id", "F-12"))
         if tool == "forecast":
             return self.data.forecast(kwargs.get("feeder_id", "F-12"), kwargs.get("horizon", "24h"))
-        if tool == "weather": return {"verified_data": {"condition": "hot and dry", "source": "synthetic weather fixture"}}
+        if tool == "weather": return self.data.weather() if hasattr(self.data, 'weather') else {"verified_data": {"condition": "hot and dry", "source": "synthetic weather fixture"}}
         if tool == "alerts": return {"verified_data": self.data.alerts()}
         if tool == "maintenance": return {"verified_data": self.data.maintenance()}
         if tool == "complaints":
@@ -31,5 +31,5 @@ class RestrictedToolRegistry:
         if tool == "location_asset": return {"verified_data": self.data.location_asset()}
         if tool == "field_evidence": return {"verified_data": self.data.field_evidence()}
         if tool == "draft_update": return {"draft": "Draft only: staff verification is required before any public update.", "sent": False}
-        if tool == "inspection_priorities": return {"recommendation": ["Inspect T-04 after staff approval", "Verify Village B mapping before merging complaints"], "dispatch_requested": False}
+        if tool == "inspection_priorities": return self.data.inspection_priorities() if hasattr(self.data, 'inspection_priorities') else {"recommendation": ["Inspect T-04 after staff approval", "Verify Village B/T-03 versus Village C/T-09 before merging complaints"], "dispatch_requested": False}
         raise KeyError(tool)

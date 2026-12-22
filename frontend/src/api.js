@@ -13,6 +13,13 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
     const headers = { Accept: 'application/json' }
     if (body !== undefined && !(body instanceof FormData))
       headers['Content-Type'] = 'application/json'
+    if (typeof document !== 'undefined' && !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) {
+      const csrf = document.cookie
+        .split('; ')
+        .find((item) => item.startsWith('gridsense_csrf='))
+        ?.split('=')[1]
+      if (csrf) headers['X-CSRF-Token'] = decodeURIComponent(csrf)
+    }
     let result
     try {
       result = await fetcher(root + path, {
@@ -28,6 +35,9 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
       throw new ApiError('Backend connection unavailable. Check the service and API configuration.')
     }
     if (!result.ok) {
+      if (result.status === 401 && path !== '/api/auth/login' && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('gridsense-session-expired'))
+      }
       const msg =
         result.status === 401
           ? 'Sign in is required.'
@@ -49,7 +59,7 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
       throw new ApiError('Unexpected server response. Verify the API configuration.', result.status)
     }
   }
-  // Ops and ML routes below are proposed integration interfaces, NOT established backend contracts.
+  // These routes are implemented by the integrated FastAPI host.
   const id = (value) => encodeURIComponent(value)
   const session = async () => {
     const profile = await request('/api/auth/me')
@@ -60,6 +70,8 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
   }
   return {
     request,
+    ml: (path, signal) => request('/api/ml/' + path, { signal }),
+    whatIf: (body) => request('/api/ml/what-if', { method: 'POST', body }),
     session,
     login: async (credentials) => {
       await request('/api/auth/login', { method: 'POST', body: credentials })

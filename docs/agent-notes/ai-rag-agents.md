@@ -5,6 +5,21 @@
 - Owner: AI, retrieval and agent-workflow
 - Status: implementation complete on branch; PR pending
 
+## Integrated branch update
+
+This local branch now includes the fetched `feature/ml-data-integration` and
+`feature/frontend-dashboards` branches via integration merges. No
+`feature/backend-operations` branch, local ref, worktree, or unreachable commit
+was found in this checkout or on `origin`.
+
+Combined verification: `OPENBLAS_NUM_THREADS=1 python -m pytest -q` — **75
+passed**; `cd frontend; npm test` — **17 passed**; `npm run lint` — passed;
+`npm run build` — passed with Vite 6.4.6. The ML branch's Windows SQLite
+fixture writer now closes read/write connections before replacement/cleanup;
+the import/reset test passes on Windows. Operations/auth is now mounted by the
+integrated host; its local-session and server-RBAC contract is documented in
+`docs/agent-notes/backend-operations.md`.
+
 ## Changed files
 
 - `backend/app/main.py`: FastAPI chat, retrieval and upload contracts.
@@ -38,4 +53,9 @@ The demo runs without a key. To optionally use Gemini, create a key at `https://
 
 ## Limitations and integration
 
-The checkout contains shared problem statements and contracts but no frontend, auth service, or ML branch to integrate. Data in this branch is synthetic and not live telemetry. Backend authorization must be supplied by the operations/RBAC owner; this branch enforces agent tool permissions and keeps operational actions as drafts. The supplied problem-statement images were not present in the checkout, so this implementation follows the repository's written PS03 context and shared contracts.
+Data in this branch is synthetic and not live telemetry. The integrated host
+enforces server-side session/RBAC checks for AI/RAG access; agent tool
+permissions and operational draft-only safety remain in place. The supplied
+problem-statement images were not present in the checkout, so this
+implementation follows the repository's written PS03 context and shared
+contracts.

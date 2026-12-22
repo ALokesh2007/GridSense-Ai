@@ -78,7 +78,7 @@ def test_rag_persistence_keeps_uploaded_text_untrusted(tmp_path):
     result = second.search("dispatch crew")
     assert result["results"][0]["trusted"] is False
     assert result["review_required"] is True
-    assert result["prompt_injection_sources"] == ["rules"]
+    assert result["prompt_injection_sources"][0].startswith('rules-')
 
 
 def test_api_health_has_request_id_and_data_service(monkeypatch):

@@ -1,4 +1,5 @@
 """Select the fast local SQLite fixture or the published synthetic ML adapter."""
+
 from __future__ import annotations
 
 import os
@@ -12,8 +13,8 @@ def create_data_service():
         return ControlledDataService()
     try:
         from backend.ml_data.ai_adapter import MLDataAdapter
-        from backend.ml_data.analytics import Analytics
-        return MLDataAdapter(Analytics())
+        from backend.ml_data.api import service
+        return MLDataAdapter(service())
     except (ImportError, ModuleNotFoundError) as exc:
         if os.getenv("GRID_SENSE_DATA_REQUIRED", "0") == "1":
             raise RuntimeError("GRID_SENSE_DATA_SERVICE=ml requires the ML dependencies") from exc

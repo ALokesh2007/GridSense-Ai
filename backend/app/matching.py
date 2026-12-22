@@ -47,7 +47,7 @@ def complaint_matches(query: str, records: Iterable[dict], limit: int = 5, query
         item["similarity_score"] = score
         item["same_asset"] = bool(query_asset_id) and record.get("asset_id") == query_asset_id
         item["same_location"] = bool(query_location) and record.get("location") == query_location
-        item["merge_allowed"] = bool(item["same_asset"] and item["same_location"] and record.get("verified"))
+        item["merge_allowed"] = False
         item["asset_guard"] = "location and asset must match; similarity is not proof"
         item["review_signal"] = "text similarity only"
         out.append(item)

@@ -37,3 +37,17 @@ For the published synthetic ML branch, set `GRID_SENSE_DATA_SERVICE=ml`. Set
 `GRID_SENSE_RAG_DB` to a controlled writable SQLite path when RAG persistence is
 required. These settings do not replace server-side authentication: the
 operations host must derive identity and authorize AI/ML routes from its session.
+## Operations session
+
+The integrated host exposes local-session operations routes for complaints,
+field observations, review decisions, admin users and audit records. Login with
+`POST /api/auth/login`; the server sets an opaque HttpOnly cookie and enforces
+the role on every route. The development fixture creates `admin`, `manager`,
+`engineer`, `technician`, `support` and `consumer` accounts using
+`GRID_SENSE_LOCAL_PASSWORD` (default `grid-sense-local`). Configure
+`GRID_SENSE_USERS_JSON` with pre-hashed passwords for a shared environment.
+
+Field notes and statuses are observations only. The backend has no equipment
+switching, crew dispatch, public-send or unverified-restoration endpoint. See
+`docs/agent-notes/backend-operations.md` for the route matrix and limitations.
+

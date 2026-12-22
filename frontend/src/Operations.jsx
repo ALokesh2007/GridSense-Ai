@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { api } from './api.js'
+import ServiceStatus from './ServiceStatus.jsx'
 import { demoRolePermissions } from './fixtures.js'
 import { tasks, reviews } from './fixtures.js'
 import {
@@ -282,18 +283,18 @@ export function Audit({ demo }) {
         <p className="subtle">The matrix is explanatory UI. The authenticated backend must reject a request even if a user reaches a hidden route.</p>
       </Panel>
       <div className="two-col">
-        <Panel title="Service status" subtitle="Local demo readiness">
+        {demo ? <Panel title="Service status" subtitle="Illustrative demo readiness; not a live probe">
           <div className="status-list">
             <div><span className="status-dot success" /><strong>Frontend</strong><span>Available</span></div>
             <div><span className="status-dot success" /><strong>RAG and three agents</strong><span>Local fallback ready</span></div>
             <div><span className="status-dot success" /><strong>ML/data</strong><span>Synthetic fixture ready</span></div>
             <div><span className="status-dot warning" /><strong>Operations auth</strong><span>Host integration required</span></div>
           </div>
-        </Panel>
+        </Panel> : <ServiceStatus/>}
         <Panel title="Data quality watchlist" subtitle="Items requiring human review">
           <ul className="evidence-list">
             <li>Stale operating-limit version is retained for conflict detection.</li>
-            <li>F-12 forecast is 108% with ±8-point uncertainty.</li>
+            <li>F-12 synthetic stress scenario reaches 108%; see Network for the calculated uncertainty.</li>
             <li>FE-12 references T-09/F-08, not F-12/T-04.</li>
             <li>Complaint wording similarity does not prove a shared fault.</li>
           </ul>

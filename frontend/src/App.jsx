@@ -94,9 +94,9 @@ function Login({ onSession, onBack, onPreview }) {
           demo role.
         </p>
         <Notice tone="info">
-          Connected mode uses an HttpOnly server session. The browser never decides its own role,
-          and this UI does not store passwords. Verify the operations backend before using real
-          credentials.
+          Sign in using your assigned account. Local demo usernames: admin, engineer, support,
+          technician, manager, consumer. Demo password: grid-sense-local.
+
         </Notice>
         <form className="form" onSubmit={login}>
           <label>
@@ -158,12 +158,17 @@ function Login({ onSession, onBack, onPreview }) {
   )
 }
 export default function App() {
-  const [mode, setMode] = useState('demo')
+  const [mode, setMode] = useState('login')
   const [demoRole, setDemoRole] = useState('manager')
   const [profile, setProfile] = useState(null)
   const [page, setPage] = useState('overview')
   const [menu, setMenu] = useState(false)
   const [sessionError, setSessionError] = useState('')
+  useEffect(() => {
+    const expire = () => { setProfile(null); setMode('login'); setPage('overview') }
+    window.addEventListener('gridsense-session-expired', expire)
+    return () => window.removeEventListener('gridsense-session-expired', expire)
+  }, [])
   useEffect(() => {
     if (!menu) return
     const close = (e) => {
