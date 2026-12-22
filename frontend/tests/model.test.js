@@ -62,7 +62,7 @@ test('multilingual same-asset candidate is review-only; similar other asset kept
 test('search by masked service suffix, village and landmark', () => {
   const fields = ['service_last4', 'village', 'landmark']
   assert.equal(searchRecords(complaints, '0101', fields).length, 1)
-  assert.equal(searchRecords(complaints, 'Village B', fields).length, 1)
+  assert.equal(searchRecords(complaints, 'Village C', fields).length, 1)
   assert.equal(searchRecords(complaints, 'market', fields).length, 3)
 })
 test('missing, future, stale and recent evidence stays distinct', () => {

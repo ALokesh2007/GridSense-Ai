@@ -13,6 +13,8 @@
 - ML fixture SQLite read/reset/export handling closes connections before Windows file replacement/cleanup.
 - CORS is opt-in through `GRID_SENSE_CORS_ORIGINS`; each response receives an `X-Request-ID`.
 - Frontend remains six-role, evidence-first UI with no optimistic operational actions.
+- The preview now includes a detailed authentication surface: real server login/session resume, password visibility control, role-derived navigation messaging, sign-out, and clearly labelled synthetic preview identities for demos without credentials.
+- Admin UI now includes a role/permission matrix, service status, and data-quality watchlist; Engineer UI includes investigation signals and maintenance priority.
 
 ## Verification
 

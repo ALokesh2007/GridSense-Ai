@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { api } from './api.js'
+import { demoRolePermissions } from './fixtures.js'
 import { tasks, reviews } from './fixtures.js'
 import {
   Badge,
@@ -268,6 +269,36 @@ export function Audit({ demo }) {
         Role visibility is not an authorisation boundary. The backend must enforce each privileged
         action. No account changes are supported without an agreed contract.
       </Notice>
+      <Panel title="Role and permission matrix" subtitle="Demonstration of intended server-enforced access">
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Function</th><th>Admin</th><th>Manager</th><th>Engineer</th><th>Technician</th><th>Support</th><th>Consumer</th></tr></thead>
+            <tbody>{demoRolePermissions.map((row) => <tr key={row.function}>
+              <td><strong>{row.function}</strong></td>
+              {['admin', 'manager', 'engineer', 'technician', 'support', 'consumer'].map((role) => <td key={role}>{row[role]}</td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <p className="subtle">The matrix is explanatory UI. The authenticated backend must reject a request even if a user reaches a hidden route.</p>
+      </Panel>
+      <div className="two-col">
+        <Panel title="Service status" subtitle="Local demo readiness">
+          <div className="status-list">
+            <div><span className="status-dot success" /><strong>Frontend</strong><span>Available</span></div>
+            <div><span className="status-dot success" /><strong>RAG and three agents</strong><span>Local fallback ready</span></div>
+            <div><span className="status-dot success" /><strong>ML/data</strong><span>Synthetic fixture ready</span></div>
+            <div><span className="status-dot warning" /><strong>Operations auth</strong><span>Host integration required</span></div>
+          </div>
+        </Panel>
+        <Panel title="Data quality watchlist" subtitle="Items requiring human review">
+          <ul className="evidence-list">
+            <li>Stale operating-limit version is retained for conflict detection.</li>
+            <li>F-12 forecast is 108% with ±8-point uncertainty.</li>
+            <li>FE-12 references T-09/F-08, not F-12/T-04.</li>
+            <li>Complaint wording similarity does not prove a shared fault.</li>
+          </ul>
+        </Panel>
+      </div>
       <Panel title="Users & roles">
         <CollectionState state={users} empty="No authorised user records supplied">
           <DataTable

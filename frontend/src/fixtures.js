@@ -49,7 +49,7 @@ export const demoNetwork = [
   },
   {
     id: 'T-09',
-    name: 'Village B transformer',
+    name: 'Village C transformer',
     type: 'Transformer',
     feeder: 'F-08',
     risk: 'Unknown',
@@ -95,7 +95,7 @@ export const complaints = [
     type: 'Low voltage',
     name: 'Masked consumer',
     service_last4: '0103',
-    village: 'Village B',
+    village: 'Village C',
     street: 'Market road',
     landmark: 'Market',
     asset: 'T-09',
@@ -135,6 +135,13 @@ export const reviews = [
       '108% next-evening forecast vs 100% capacity, repeated T-04 alerts and contradictory field note',
     ...fixtureMeta,
   },
+]
+export const demoRolePermissions = [
+  { function: 'Network forecasts and risk', admin: 'Full', manager: 'Review', engineer: 'Full', technician: 'Assigned', support: '—', consumer: '—' },
+  { function: 'Complaint search', admin: 'Full', manager: 'Review', engineer: '—', technician: 'Related', support: 'Full', consumer: 'Own only' },
+  { function: 'Field observations', admin: 'Full', manager: 'Review', engineer: 'Review', technician: 'Assigned', support: 'Request', consumer: '—' },
+  { function: 'Approvals and drafts', admin: 'Full', manager: 'Full', engineer: 'Request', technician: '—', support: 'Request', consumer: '—' },
+  { function: 'Users and audit', admin: 'Full', manager: '—', engineer: '—', technician: '—', support: '—', consumer: '—' },
 ]
 export const draftMessage =
   'We are reviewing low-voltage reports near the market. The affected asset and service status have not been confirmed. Planned maintenance applies to Village A only. An authorised team must verify the field evidence before a restoration or outage update is issued.'

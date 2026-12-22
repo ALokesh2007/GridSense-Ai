@@ -261,6 +261,20 @@ function AssetDetails({ asset, demo }) {
           <Badge tone="warning">Staff review only</Badge>
         </Panel>
       </div>
+      <div className="two-col">
+        <Panel title="Investigation signals" subtitle="Signals are not proof of theft or outage">
+          <ul className="evidence-list">
+            <li><AlertTriangle size={16} /> T-04 has repeated high-load alerts in the synthetic event history.</li>
+            <li><AlertTriangle size={16} /> Low-voltage wording repeats near a shared market landmark.</li>
+            <li><AlertTriangle size={16} /> FE-12 points to a different transformer and remains unverified.</li>
+          </ul>
+          <Notice>Investigate with authorised field measurements; do not infer theft from an anomaly.</Notice>
+        </Panel>
+        <Panel title="Maintenance priority" subtitle="Draft inspection priority, not dispatch">
+          <div className="record"><div className="split"><strong>T-04 · HIGH review priority</strong><Badge tone="danger">Draft</Badge></div><p>Repeated alerts, forecast stress and planned Village A work require engineer review.</p><EvidenceMeta item={asset} /></div>
+          <div className="record"><div className="split"><strong>T-09 · mapping conflict</strong><Badge tone="warning">Verify</Badge></div><p>Keep the Village C/F-08 record separate until location and asset evidence are checked.</p></div>
+        </Panel>
+      </div>
     </div>
   )
 }

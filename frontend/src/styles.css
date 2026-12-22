@@ -1344,6 +1344,23 @@ select {
   background: #fff9e9;
   color: #765b13;
 }
+.status-list {
+  display: grid;
+  gap: 11px;
+}
+.status-list > div {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+}
+.status-list > div > span:last-child {
+  color: var(--muted);
+  text-align: right;
+}
+.status-dot.success { background: #2e9b63; }
+.status-dot.warning { background: #d49b22; }
 .mobile-toggle,
 .sidebar-close,
 .mobile-overlay {
