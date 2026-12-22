@@ -83,3 +83,23 @@ test('field note marked observation and paths encode asset/task identity', async
     verification: 'observation',
   })
 })
+test('authorized confirmation and priority APIs use explicit evidence fields', async () => {
+  const { api, calls } = mock({ accepted: true })
+  await api.taskPriority()
+  await api.confirmTask('task/a', {
+    state: 'confirmed_restoration',
+    confirmation_source: 'authorized inspection',
+    evidence_refs: ['FE-12'],
+    evidence_verified: true,
+  })
+  await api.confirmComplaint('complaint/a', {
+    state: 'confirmed_outage',
+    confirmation_source: 'authorized inspection',
+    evidence_refs: ['FE-12'],
+    evidence_verified: true,
+  })
+  assert.equal(calls[0].url, 'https://example.test/api/field/tasks/priority')
+  assert.match(calls[1].url, /task%2Fa\/confirmation$/)
+  assert.match(calls[2].url, /complaint%2Fa\/confirmation$/)
+  assert.equal(JSON.parse(calls[1].body).evidence_verified, true)
+})

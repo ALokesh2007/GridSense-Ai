@@ -96,6 +96,8 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
       }),
     taskStatus: (task, status) =>
       request('/api/field/tasks/' + id(task) + '/status', { method: 'POST', body: { status } }),
+    taskPriority: (signal) => request('/api/field/tasks/priority', { signal }),
+    confirmTask: (task, confirmation) => request('/api/field/tasks/' + id(task) + '/confirmation', { method: 'POST', body: confirmation }),
     reviews: (signal) => request('/api/reviews', { signal }),
     review: (review, decision) =>
       request('/api/reviews/' + id(review) + '/decision', { method: 'POST', body: { decision } }),
@@ -104,6 +106,7 @@ export function createApi({ base = configured, fetcher = globalThis.fetch } = {}
         method: 'POST',
         body: { draft },
       }),
+    confirmComplaint: (complaint, confirmation) => request('/api/complaints/' + id(complaint) + '/confirmation', { method: 'POST', body: confirmation }),
     audit: (signal) => request('/api/admin/audit', { signal }),
     users: (signal) => request('/api/admin/users', { signal }),
     // These match feature/ai-rag-agents as inspected. Server session/RBAC still required for non-demo deployment.

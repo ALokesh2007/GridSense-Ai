@@ -7,13 +7,13 @@
 
 ## Integrated branch update
 
-This local branch now includes the fetched `feature/ml-data-integration` and
-`feature/frontend-dashboards` branches via integration merges. No
-`feature/backend-operations` branch, local ref, worktree, or unreachable commit
-was found in this checkout or on `origin`.
+This local branch now includes the fetched `feature/ml-data-integration`,
+`feature/frontend-dashboards` and `feature/backend-operations` work via
+integration commits. The backend operations contract is documented separately
+in `docs/agent-notes/backend-operations.md`.
 
-Combined verification: `OPENBLAS_NUM_THREADS=1 python -m pytest -q` — **75
-passed**; `cd frontend; npm test` — **17 passed**; `npm run lint` — passed;
+Combined verification: `OPENBLAS_NUM_THREADS=1 python -m pytest -q` — **89
+passed**; `cd frontend; npm test` — **18 passed**; `npm run lint` — passed;
 `npm run build` — passed with Vite 6.4.6. The ML branch's Windows SQLite
 fixture writer now closes read/write connections before replacement/cleanup;
 the import/reset test passes on Windows. Operations/auth is now mounted by the

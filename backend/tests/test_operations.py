@@ -172,6 +172,7 @@ def test_observation_cannot_confirm_and_only_authorized_staff_can_confirm_task(c
     queue = client.get("/api/field/tasks/priority")
     assert queue.status_code == 200
     assert queue.json()["items"][0]["id"] == "INS-HOSP-01"
+    assert queue.json()["items"][1]["id"] == "INS-LONG-02"
     confirmed = client.post(
         "/api/field/tasks/INS-F12/confirmation",
         json={"state": "confirmed_restoration", "confirmation_source": "authorised engineer evidence", "evidence_refs": ["FE-12"], "evidence_verified": True},

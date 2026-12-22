@@ -239,7 +239,7 @@ class OperationsStore:
                 "status": "Proposed — not assigned", "assignee_id": "USR-technician", "assignee_masked": "T•••",
                 "evidence": "Predicted F-12 overload, repeated T-04 alerts, low-voltage complaints. Field note names T-09 instead.",
                 "verification": "unverified", "synthetic": True, "verified_at": None, "history": [],
-                "critical_service": False, "interruption_duration_minutes": 0, "priority_score": 72,
+                "critical_service": False, "interruption_duration_minutes": 0, "duration_verified": False, "crew_availability": "unknown", "priority_score": 72, "source": "synthetic-operations-fixture",
             },
             "INS-HOSP-01": {
                 "id": "INS-HOSP-01", "title": "Verify hospital supply sample S-01-001", "asset": "T-04",
@@ -247,14 +247,22 @@ class OperationsStore:
                 "status": "Proposed — not assigned", "assignee_id": "USR-engineer", "assignee_masked": "E•••",
                 "evidence": "Critical-service sample S-01-001 requires authorised field verification; interruption duration is unknown.",
                 "verification": "unverified", "synthetic": True, "verified_at": None, "history": [],
-                "critical_service": True, "interruption_duration_minutes": None, "priority_score": 100,
+                "critical_service": True, "interruption_duration_minutes": None, "duration_verified": False, "crew_availability": "unknown", "priority_score": 100, "source": "synthetic-operations-fixture",
+            },
+            "INS-LONG-02": {
+                "id": "INS-LONG-02", "title": "Verify extended interruption report", "asset": "T-03",
+                "location": "Village B · Market road", "urgency": "High", "skills": "Interruption-duration verification",
+                "status": "Proposed — not assigned", "assignee_id": "USR-manager", "assignee_masked": "M•••",
+                "evidence": "Reported interruption duration is 1,440 minutes; duration evidence requires staff verification.",
+                "verification": "unverified", "synthetic": True, "verified_at": None, "history": [],
+                "critical_service": False, "interruption_duration_minutes": 1440, "duration_verified": True, "crew_availability": "unknown", "priority_score": 86, "source": "synthetic-operations-fixture",
             }
         }
         self.reviews: dict[str, dict[str, Any]] = {
             "REV-F12": {
                 "id": "REV-F12", "title": "Proposed T-04 inspection", "impact": "1,850 connected consumers on F-12 (affected count unknown)",
                 "status": "Review required", "evidence": "108% next-evening forecast vs 100% capacity, repeated T-04 alerts and contradictory field note",
-                "verification": "unverified", "synthetic": True, "verified_at": None, "decision": None,
+                "verification": "unverified", "synthetic": True, "verified_at": None, "decision": None, "source": "synthetic-operations-fixture",
             }
         }
         self.audit: list[dict[str, Any]] = []
@@ -319,7 +327,7 @@ class OperationsStore:
             "description": description, "status": "Pending confirmation", "priority": priority,
             "verification": "unverified", "confirmation_source": None, "verified_at": None,
             "created_at": created, "updated_at": created, "synthetic": True,
-            "evidence_refs": ["OPS-001"], "field_evidence": "Field evidence is unverified.",
+            "evidence_refs": ["OPS-001"], "field_evidence": "Field evidence is unverified.", "source": "synthetic-operations-fixture",
         }
 
     @staticmethod
@@ -362,7 +370,7 @@ class OperationsStore:
             priority = "High" if payload["type"] in {"Power cut", "Equipment damage"} else "Medium"
             created = now_iso()
             row = self._complaint(reference, actor["id"], payload["type"], village, mask_pii(location), "Not supplied", asset, feeder, mask_pii(payload["description"]), (payload.get("service_number") or "")[-4:], priority, created)
-            row.update({"masked_name": _masked_name(actor.get("display_name", "consumer")), "synthetic": False, "evidence_refs": [], "field_evidence": "No field evidence supplied."})
+            row.update({"masked_name": _masked_name(actor.get("display_name", "consumer")), "synthetic": False, "evidence_refs": [], "field_evidence": "No field evidence supplied.", "source": "consumer-submission"})
             self.complaints[reference] = row
             self._persist_locked()
         return self.public(row)
@@ -377,7 +385,7 @@ class OperationsStore:
                 "impact": "Affected service count unknown; verification required", "status": "Review required",
                 "evidence": mask_pii(draft), "verification": "unverified", "verified_at": None,
                 "synthetic": False, "decision": None, "complaint_id": complaint["id"], "created_at": created,
-                "draft": mask_pii(draft), "sent": False, "public_message_sent": False,
+                "draft": mask_pii(draft), "sent": False, "public_message_sent": False, "source": "support-escalation-draft",
             }
             self.reviews[review_id] = review
             self._persist_locked()
@@ -462,7 +470,7 @@ class OperationsStore:
         with self._lock:
             rows = list(self.tasks.values())
         urgency_rank = {"Critical": 4, "High": 3, "Medium": 2, "Low": 1}
-        rows.sort(key=lambda row: (bool(row.get("critical_service")), urgency_rank.get(row.get("urgency"), 0), row.get("interruption_duration_minutes") or -1, row.get("priority_score", 0)), reverse=True)
+        rows.sort(key=lambda row: (bool(row.get("critical_service")), urgency_rank.get(row.get("urgency"), 0), row.get("interruption_duration_minutes") if row.get("duration_verified") else -1, row.get("priority_score", 0)), reverse=True)
         return [self.public(row) for row in rows]
 
     def network_assets(self) -> list[dict[str, Any]]:

@@ -42,10 +42,16 @@ operations host must derive identity and authorize AI/ML routes from its session
 The integrated host exposes local-session operations routes for complaints,
 field observations, review decisions, admin users and audit records. Login with
 `POST /api/auth/login`; the server sets an opaque HttpOnly cookie and enforces
-the role on every route. The development fixture creates `admin`, `manager`,
+the role on every route. Cookie-authenticated mutations also require the
+`X-CSRF-Token` header matching the `gridsense_csrf` cookie, and repeated failed
+logins are throttled. The development fixture creates `admin`, `manager`,
 `engineer`, `technician`, `support` and `consumer` accounts using
 `GRID_SENSE_LOCAL_PASSWORD` (default `grid-sense-local`). Configure
 `GRID_SENSE_USERS_JSON` with pre-hashed passwords for a shared environment.
+
+Set `GRID_SENSE_OPERATIONS_DB` and `GRID_SENSE_SESSION_DB` to SQLite paths to
+preserve operational records and hashed sessions across local restarts. Empty
+values use isolated in-memory state for tests.
 
 Field notes and statuses are observations only. The backend has no equipment
 switching, crew dispatch, public-send or unverified-restoration endpoint. See

@@ -22,11 +22,11 @@
 
 | Role | Implemented UX | Integration status |
 |---|---|---|
-| Admin | Overview, authorised record counts, module links, user/role and audit read tables; settings unavailable state | Users, audit, privileged roles and settings contracts pending; no account mutations |
-| Manager | Risk summary, impact distinction, review queue, proposed inspections, draft decision/evidence requests | Queue, crew availability, impact and approval backend pending; demo never dispatches |
+| Admin | Overview, authorised record counts, module links, user/role and audit read tables; settings unavailable state | Users/audit reads are integrated; no account mutations |
+| Manager | Risk summary, impact distinction, review queue, proposed inspections, draft decision/evidence requests | Queue, priority ranking and review decisions are integrated; demo never dispatches |
 | Engineer | Asset picker, capacity comparison, all three horizons, synthetic history, uncertainty, risk/fault factors and what-if | Demo and client sensitivity verified; ML asset/historic/forecast/anomaly/scenario contract pending; no physical simulation |
-| Technician | Proposed inspection, location, asset, skills, evidence, note and task-status inputs, work history | Authenticated assigned tasks and mutation contracts pending; no actual assignment or confirmation |
-| Support | Masked complaint search, filters, candidate grouping, non-merge, source/timestamp, draft and escalation | Search, complaint details, related records, backend escalation/approval pending; no automatic grouping |
+| Technician | Proposed inspection, location, asset, skills, evidence, note and task-status inputs, work history | Authenticated assigned tasks and observation mutations are integrated; confirmation remains authorized-staff only |
+| Support | Masked complaint search, filters, candidate grouping, non-merge, source/timestamp, draft and escalation | Search, complaint details, related records and escalation drafts are integrated; no automatic grouping |
 | Consumer | Sign-in screen, own-account UI, four complaint types, location and description, server-reference validation, history | Auth and operations contract interactions tested with mocks only. No actual ticket issued by the demo |
 | AI | Actual chat, retrieval and ingestion with citations, agent route/evidence, predictions, review requirements and conflicts | Verified against detached AI branch in no-key local deterministic mode; host RBAC must be integrated |
 
@@ -49,9 +49,15 @@ The written scenario (1,850 connected consumers, four transformers, typical peak
 
 Demo role mapping matches the current AI coordinator: admin → admin, manager → planner, engineer → operator, support → staff. No consumer/technician AI access. **These client-provided role strings do not prove identity**. AI retrieval/upload/chat must use the operations owner's authenticated session/permissions before non-demo use (otherwise direct endpoint access bypasses frontend visibility). The frontend does not redesign agents or underlying database.
 
-### Proposed adapters — not present/verified in backend at time of development
+### Integrated adapters
 
-All are isolated in `frontend/src/api.js`. Reconcile these paths, methods and fields with the other owners *before* enabling non-demo deployment. Collections accept a JSON array or `{"items":[...]}`. API calls include credentials; same-origin session suggested. Return 401 for missing/expired session, 403 for denied operation, 404 for unavailable route/record, 422 validation, 5xx failures. Malformed non-JSON and missing response data produce explicit errors. Backend must prevent privilege escalation, protect against CSRF, mask PII, apply identity ownership and write auditable operations. Frontend role visibility is not security.
+These paths are implemented in the integrated FastAPI host and isolated in
+`frontend/src/api.js`. Collections accept a JSON array or `{"items":[...]}`.
+API calls include credentials; cookie-authenticated mutations include the
+CSRF token. Return 401 for missing/expired session, 403 for denied operation,
+404 for unavailable route/record, 422 validation, and 5xx failures. Malformed
+non-JSON and missing response data produce explicit errors. Frontend role
+visibility is not security.
 
 | Owner | Method/path and allowed roles (server must enforce) | Suggested request / response |
 |---|---|---|
@@ -72,7 +78,7 @@ All timestamps ISO 8601 timezone-aware; explicit units; source + verification st
 - `git clone ...`, `git fetch --all`, `git pull --ff-only origin main`, `git switch -c feature/frontend-dashboards`: passed. Trusted execution-environment CA bundle was configured per checkout; no TLS verification disabled.
 - `cd frontend && npm install --no-audit --no-fund`: passed, lockfile created.
 - `npm run lint`: passed, zero errors.
-- `npm test`: **17 passed** (role gating, risk boundaries, sensitivity, scenario, grouping, search, timestamps, form validation, restoration guard, error states, role mapping, own-history and write adapters).
+- `npm test`: **18 passed** (role gating, risk boundaries, sensitivity, scenario, grouping, search, timestamps, form validation, restoration guard, error states, role mapping, own-history, write adapters and confirmation paths).
 - `npm run build`: passed; Vite 6.4.6, approximately 298 kB JS / 20 kB CSS uncompressed.
 - Detached AI worktree `python -m pytest -q`: **38 passed, 1 pytest deprecation warning**. No change made to AI branch.
 - AI worktree `python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000`; frontend `npm run dev -- --host 127.0.0.1`; `CHROMIUM_PATH=/tmp/chromium python tests/smoke.py`: **passed** with actual no-key AI service. Standard system wrapper lacked chromium binary, so an external temporary Chromium binary was used (not committed). Browser exercised six roles, capacity/horizons/what-if, multilingual candidate and non-merge evidence, drafts, consumer isolation, actual chat/citations/retrieval/upload, missing auth 404, mobile menu/overflow, and zero page runtime errors.
@@ -82,7 +88,7 @@ All timestamps ISO 8601 timezone-aware; explicit units; source + verification st
 ## Integration checklist
 
 1. Publish/review this branch without force-push. Keep main and teammate branches unchanged.
-2. Operations owner: publish auth/RBAC, complaints, field tasks, review queue, users/audit API and response shapes. Confirm security and PII handling.
+2. Operations owner: maintain auth/RBAC, complaints, field tasks, review queue, users/audit API and response shapes. Confirm security and PII handling.
 3. ML owner: publish network, forecast, risk/anomaly, what-if, units/timestamps and evidence contracts, including F-12 fixture values and mapping.
 4. AI owner: add server-auth session/RBAC enforcement and confirm role mapping; resolve any backend router conflicts with operations owner.
 5. Agree contract names; adapt only `src/api.js` plus documented response mappings. Run `npm ci`, lint, tests, build, and browser smoke against the integrated services, then review the shared 28-case test matrix with the team.

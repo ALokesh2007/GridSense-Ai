@@ -19,12 +19,15 @@ import {
 } from './ui.jsx'
 import { fmtTime, searchRecords } from './model.js'
 const NO_RECORDS = []
-function TaskDetail({ task, demo, refresh, canWrite }) {
+function TaskDetail({ task, demo, refresh, canWrite, canConfirm }) {
   const [note, setNote] = useState('')
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [status, setStatus] = useState('In progress')
+  const [confirmationState, setConfirmationState] = useState('confirmed_outage')
+  const [confirmationSource, setConfirmationSource] = useState('')
+  const [confirmationEvidence, setConfirmationEvidence] = useState('')
   async function send(kind) {
     setPending(true)
     setError('')
@@ -35,9 +38,23 @@ function TaskDetail({ task, demo, refresh, canWrite }) {
         return
       }
       if (kind === 'note') await api.note(task.id, note.trim())
-      else await api.taskStatus(task.id, status)
+      else if (kind === 'status') await api.taskStatus(task.id, status)
+      else {
+        if (!confirmationSource.trim() || !confirmationEvidence.trim()) {
+          setError('Provide an evidence reference and confirmation source.')
+          return
+        }
+        await api.confirmTask(task.id, {
+          state: confirmationState,
+          confirmation_source: confirmationSource.trim(),
+          evidence_refs: [confirmationEvidence.trim()],
+          evidence_verified: true,
+        })
+      }
       setMessage('Server accepted the request; refreshed task records are authoritative.')
       setNote('')
+      setConfirmationSource('')
+      setConfirmationEvidence('')
       refresh()
     } catch (e) {
       setError(e.message)
@@ -96,6 +113,32 @@ function TaskDetail({ task, demo, refresh, canWrite }) {
           </label>
           <button className="btn secondary" disabled={pending} onClick={() => send('status')}>
             {demo ? 'Prepare status draft' : 'Request task status update'}
+          </button>
+        </div>
+      )}
+      {canConfirm && (
+        <div className="form">
+          <Notice title="Authorized confirmation only">
+            This records verified evidence and does not dispatch a crew, switch equipment, or send a public message.
+          </Notice>
+          <label>
+            Confirmation state
+            <select value={confirmationState} onChange={(e) => setConfirmationState(e.target.value)}>
+              <option value="confirmed_outage">Confirmed outage</option>
+              <option value="confirmed_restoration">Confirmed restoration</option>
+              <option value="authorized_confirmed">Authorized service state</option>
+            </select>
+          </label>
+          <label>
+            Evidence reference
+            <input maxLength={160} value={confirmationEvidence} onChange={(e) => setConfirmationEvidence(e.target.value)} placeholder="FE-12 or an authorized evidence ID" />
+          </label>
+          <label>
+            Confirmation source
+            <input maxLength={300} value={confirmationSource} onChange={(e) => setConfirmationSource(e.target.value)} placeholder="Authorized field inspection or verified record" />
+          </label>
+          <button className="btn secondary" disabled={pending} onClick={() => send('confirm')}>
+            {demo ? 'Prepare confirmation draft' : 'Record authorized confirmation'}
           </button>
         </div>
       )}
@@ -178,6 +221,7 @@ export function Field({ demo, role }) {
           demo={demo}
           refresh={state.refresh}
           canWrite={role === 'technician'}
+          canConfirm={!demo && ['admin', 'manager', 'engineer'].includes(role)}
         />
       )}
     </>
