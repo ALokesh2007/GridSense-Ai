@@ -53,7 +53,13 @@ function Records({ value }) {
         {Object.entries(value).map(([key, val]) => (
           <div key={key}>
             <dt>{key.replaceAll('_', ' ')}</dt>
-            <dd>{typeof val === 'object' ? <Records value={val} /> : String(val ?? 'Unknown')}</dd>
+            <dd>
+              {typeof val === 'object' ? (
+                <Records value={val} />
+              ) : (
+                String(val ?? 'Unknown')
+              )}
+            </dd>
           </div>
         ))}
       </dl>
@@ -76,15 +82,23 @@ function Answer({ result }) {
             ? 'The service did not flag mandatory review; operational decisions still require authorised evidence.'
             : 'This result does not authorise an operational decision.'}
         </Notice>
-        <p className="subtle">Agent route: {result.route?.join(' → ') || 'Not supplied'}</p>
+        <p className="subtle">
+          Agent route: {result.route?.join(' → ') || 'Not supplied'}
+        </p>
         {result.conflicts?.length > 0 && (
-          <Notice title="Conflicting evidence">{result.conflicts.join(' · ')}</Notice>
+          <Notice title="Conflicting evidence">
+            {result.conflicts.join(' · ')}
+          </Notice>
         )}
         {result.safety_reasons?.length > 0 && (
-          <p className="subtle">Safety flags: {result.safety_reasons.join(', ')}</p>
+          <p className="subtle">
+            Safety flags: {result.safety_reasons.join(', ')}
+          </p>
         )}
         {result.provider_error && (
-          <Notice>Optional provider unavailable; backend reported fallback/error.</Notice>
+          <Notice>
+            Optional provider unavailable; backend reported fallback/error.
+          </Notice>
         )}
         {result.limitations?.map((l, i) => (
           <p className="subtle" key={i}>
@@ -92,7 +106,10 @@ function Answer({ result }) {
           </p>
         ))}
       </Panel>
-      <Panel title="Retrieved evidence" subtitle="Source identity, version, date and page/row">
+      <Panel
+        title="Retrieved evidence"
+        subtitle="Source identity, version, date and page/row"
+      >
         <Citations evidence={result.evidence} />
       </Panel>
       {result.case_brief && <Panel title={`${result.case_brief.asset_id} case decision path`} subtitle="Live synthetic records · calculations · policy gates · draft actions">
@@ -197,12 +214,18 @@ export default function Assistant({ demo, role }) {
     setError('')
     setUpload(null)
     try {
+      if (role === 'support')
+        throw new Error(
+          'Document ingestion is not permitted for customer support.',
+        )
       if (!file) throw new Error('Select a document.')
-      if (file.size > 10 * 1024 * 1024) throw new Error('File exceeds the 10 MB demo limit.')
+      if (file.size > 5 * 1024 * 1024)
+        throw new Error('File exceeds the 5 MB demo limit.')
       if (!/\.(pdf|docx|txt|csv|xlsx)$/i.test(file.name))
         throw new Error('Unsupported document type.')
       const data = await api.upload(file)
-      if (typeof data?.chunks !== 'number') throw new Error('Unexpected upload response.')
+      if (typeof data?.chunks !== 'number')
+        throw new Error('Unexpected upload response.')
       setUpload(data)
     } catch (err) {
       setError(err.message)
@@ -224,7 +247,10 @@ export default function Assistant({ demo, role }) {
         No fabricated fallback answers.
       </Notice>
       <div className="assistant-layout">
-        <Panel title="Evidence workspace" action={<Badge tone="warning">Review only</Badge>}>
+        <Panel
+          title="Evidence workspace"
+          action={<Badge tone="warning">Review only</Badge>}
+        >
           <div className="tabs wide">
             <button
               aria-pressed={tab === 'chat'}
@@ -246,25 +272,27 @@ export default function Assistant({ demo, role }) {
             >
               <Search size={17} /> Search sources
             </button>
-            <button
-              aria-pressed={tab === 'upload'}
-              className={tab === 'upload' ? 'active' : ''}
-              onClick={() => {
-                setTab('upload')
-                setError('')
-              }}
-            >
-              <Upload size={17} /> Documents
-            </button>
+            {role !== 'support' && (
+              <button
+                aria-pressed={tab === 'upload'}
+                className={tab === 'upload' ? 'active' : ''}
+                onClick={() => {
+                  setTab('upload')
+                  setError('')
+                }}
+              >
+                <Upload size={17} /> Documents
+              </button>
+            )}
           </div>
           {tab === 'upload' ? (
             <form className="form" onSubmit={ingest}>
               <Notice>
-                Upload synthetic or explicitly authorised source documents only. Uploaded content is
-                untrusted, not operational approval.
+                Upload synthetic or explicitly authorised source documents only.
+                Uploaded content is untrusted, not operational approval.
               </Notice>
               <label>
-                Source file (PDF, DOCX, TXT, CSV, XLSX; maximum 10 MB)
+                Source file (PDF, DOCX, TXT, CSV, XLSX; maximum 5 MB)
                 <input
                   type="file"
                   accept=".pdf,.docx,.txt,.csv,.xlsx"
@@ -293,7 +321,10 @@ export default function Assistant({ demo, role }) {
                   placeholder="Ask about forecast, feeder risks, complaints or maintenance evidence…"
                 />
               </label>
-              <button className="btn primary" disabled={busy || !question.trim()}>
+              <button
+                className="btn primary"
+                disabled={busy || !question.trim()}
+              >
                 <Send size={16} />
                 {busy
                   ? 'Contacting backend…'
@@ -305,7 +336,10 @@ export default function Assistant({ demo, role }) {
           )}
           <ErrorText error={error} />
         </Panel>
-        <Panel title="Try the F-12 scenario" subtitle="Synthetic example prompts">
+        <Panel
+          title="Try the F-12 scenario"
+          subtitle="Synthetic example prompts"
+        >
           {STARTERS.map((q) => (
             <button
               className="prompt-button"
@@ -340,7 +374,10 @@ export default function Assistant({ demo, role }) {
       {tab === 'retrieval' && retrieval && (
         <Panel title="Source results">
           {(retrieval.review_required || retrieval.conflict) && (
-            <Notice>Sources require review due to stale, conflicting or untrusted evidence.</Notice>
+            <Notice>
+              Sources require review due to stale, conflicting or untrusted
+              evidence.
+            </Notice>
           )}
           <Citations evidence={retrieval.results} />
         </Panel>
@@ -349,7 +386,10 @@ export default function Assistant({ demo, role }) {
         <Panel title="Ingestion response">
           <p>
             {upload.chunks} chunks returned by the server; trust status:{' '}
-            {upload.trusted === true ? 'Trusted (verify with source owner)' : 'Untrusted'}.
+            {upload.trusted === true
+              ? 'Trusted (verify with source owner)'
+              : 'Untrusted'}
+            .
           </p>
           <ul>
             {upload.citations?.map((c, i) => (

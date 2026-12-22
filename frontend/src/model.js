@@ -7,12 +7,42 @@ export const ROLES = Object.freeze({
   consumer: 'Consumer',
 })
 export const PAGES = Object.freeze({
-  admin: ['overview', 'case', 'network', 'complaints', 'field', 'approvals', 'assistant', 'audit'],
-  manager: ['overview', 'case', 'network', 'complaints', 'field', 'approvals', 'assistant'],
-  engineer: ['overview', 'network', 'assistant'],
+  admin: [
+    'case',
+    'overview',
+    'network',
+    'directory',
+    'complaints',
+    'field',
+    'maintenance',
+    'approvals',
+    'assistant',
+    'reports',
+    'audit',
+  ],
+  manager: [
+    'case',
+    'overview',
+    'network',
+    'directory',
+    'complaints',
+    'field',
+    'maintenance',
+    'approvals',
+    'assistant',
+    'reports',
+  ],
+  engineer: [
+    'overview',
+    'network',
+    'workplan',
+    'maintenance',
+    'assistant',
+    'reports',
+  ],
   technician: ['overview', 'field'],
-  support: ['overview', 'complaints', 'assistant'],
-  consumer: ['overview', 'complaints'],
+  support: ['overview', 'complaints', 'directory', 'assistant'],
+  consumer: ['overview', 'service', 'complaints'],
 })
 export const PAGE_NAMES = {
   overview: 'Overview',
@@ -23,6 +53,11 @@ export const PAGE_NAMES = {
   approvals: 'Review queue',
   assistant: 'AI evidence assistant',
   audit: 'System & audit',
+  directory: 'People & services',
+  maintenance: 'Maintenance plans',
+  workplan: 'Inspection planning',
+  service: 'My connection',
+  reports: 'Reports & validation',
 }
 export const canAccess = (role, page) => Boolean(PAGES[role]?.includes(page))
 export const isRole = (role) => Object.hasOwn(ROLES, role)
@@ -41,7 +76,12 @@ export const AI_ROLE = {
   engineer: 'operator',
   support: 'staff',
 }
-export const COMPLAINT_TYPES = ['Power cut', 'Low voltage', 'Meter issue', 'Equipment damage']
+export const COMPLAINT_TYPES = [
+  'Power cut',
+  'Low voltage',
+  'Meter issue',
+  'Equipment damage',
+]
 export const riskLevel = (value) =>
   typeof value !== 'number' || !Number.isFinite(value)
     ? 'Unknown'
@@ -68,25 +108,50 @@ export function groupingDecision(a, b) {
   const keys = ['village', 'asset', 'feeder']
   const mismatches = keys.filter((key) => a[key] && b[key] && a[key] !== b[key])
   if (mismatches.length)
-    return { candidate: false, reason: 'Different ' + mismatches.join(', ') + '; keep separate' }
+    return {
+      candidate: false,
+      reason: 'Different ' + mismatches.join(', ') + '; keep separate',
+    }
   if (keys.some((key) => !a[key] || !b[key]))
-    return { candidate: false, reason: 'Missing asset or location evidence; keep separate' }
+    return {
+      candidate: false,
+      reason: 'Missing asset or location evidence; keep separate',
+    }
   if (a.id === b.id) return { candidate: false, reason: 'Same ticket' }
+  if (!a.type || a.type !== b.type)
+    return {
+      candidate: false,
+      reason: 'Different or unknown issue type; keep separate',
+    }
   return {
     candidate: true,
-    reason: 'Matching village, transformer and feeder; review wording and field evidence',
+    reason:
+      'Matching village, transformer and feeder; review wording and field evidence',
   }
 }
 export const maskService = (value) =>
-  typeof value === 'string' && value.length > 4 ? '•••• ' + value.slice(-4) : 'Not provided'
-export function freshness(timestamp, now = Date.now(), maxAge = 24 * 60 * 60 * 1000) {
-  if (!timestamp || !Number.isFinite(Date.parse(timestamp)) || Date.parse(timestamp) > now)
+  typeof value === 'string' && value.length > 4
+    ? '•••• ' + value.slice(-4)
+    : 'Not provided'
+export function freshness(
+  timestamp,
+  now = Date.now(),
+  maxAge = 24 * 60 * 60 * 1000,
+) {
+  if (
+    !timestamp ||
+    !Number.isFinite(Date.parse(timestamp)) ||
+    Date.parse(timestamp) > now
+  )
     return 'Unknown freshness'
   return now - Date.parse(timestamp) > maxAge ? 'Stale' : 'Recent'
 }
 export function fmtTime(value) {
   if (!value || !Number.isFinite(Date.parse(value))) return 'Not verified'
-  return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  return new Date(value).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
 }
 export function complaintPayload(form) {
   const type = form.type
@@ -125,7 +190,8 @@ export function authorisedConfirmation(record) {
       record.confirmation_source.trim() &&
       record.verified_at &&
       Number.isFinite(Date.parse(record.verified_at)) &&
-      Date.parse(record.verified_at) <= Date.now(),
+      Date.parse(record.verified_at) <= Date.now() &&
+      freshness(record.verified_at) === 'Recent',
   )
 }
 export function complaintStatus(record) {

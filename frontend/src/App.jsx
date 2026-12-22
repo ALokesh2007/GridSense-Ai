@@ -2,6 +2,11 @@ import { AccountSettingsButton } from './supplied/AccountSettings'
 import { useEffect, useState } from 'react'
 import {
   Activity,
+  Users,
+  CalendarClock,
+  ChartNoAxesCombined,
+  ListChecks,
+  House,
   AlertCircle,
   Bot,
   ChevronDown,
@@ -32,6 +37,13 @@ import Assistant from './Assistant.jsx'
 import CaseCenter from './CaseCenter.jsx'
 import ServiceDesk from './supplied/ServiceDesk'
 import EmailCodeForm from './supplied/EmailCodeForm'
+import {
+  Directory,
+  Maintenance,
+  Workplan,
+  Service,
+  Reports,
+} from './Management.jsx'
 const icons = {
   overview: LayoutDashboard,
   case: Workflow,
@@ -41,6 +53,11 @@ const icons = {
   approvals: FileCheck,
   assistant: Bot,
   audit: ShieldCheck,
+  directory: Users,
+  maintenance: CalendarClock,
+  reports: ChartNoAxesCombined,
+  workplan: ListChecks,
+  service: House,
 }
 function Login({ onSession, onBack, onPreview }) {
   const [username, setUsername] = useState('')
@@ -50,6 +67,9 @@ function Login({ onSession, onBack, onPreview }) {
   const [busy, setBusy] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [previewRole, setPreviewRole] = useState('manager')
+  const [register, setRegister] = useState(false)
+  const [serviceNumber, setServiceNumber] = useState('')
+  const [registrationNotice, setRegistrationNotice] = useState('')
   async function login(e) {
     e.preventDefault()
     setBusy(true)
@@ -99,8 +119,8 @@ function Login({ onSession, onBack, onPreview }) {
         </div>
         <h1>Sign in to your utility</h1>
         <p>
-          Use an existing authorised account. Role access comes from the server, not the selected
-          demo role.
+          Use an existing authorised account. Role access comes from the server,
+          not the selected demo role.
         </p>
         <Notice tone="info">
           Sign in using your assigned account. Local demo usernames: admin, engineer, support,
@@ -146,7 +166,11 @@ function Login({ onSession, onBack, onPreview }) {
           </button>
         </form>}
         <ErrorText error={error} />
-        <button className="btn secondary block" onClick={resume} disabled={busy}>
+        <button
+          className="btn secondary block"
+          onClick={resume}
+          disabled={busy}
+        >
           Use existing server session
         </button>
         <div className="auth-divider"><span>or preview without credentials</span></div>
@@ -162,6 +186,47 @@ function Login({ onSession, onBack, onPreview }) {
           </button>
           <p className="subtle">Preview access uses fictional data and local role navigation only. It is not authentication.</p>
         </div>
+        <button
+          className="text-button"
+          onClick={() => {
+            setRegister((v) => !v)
+            setRegistrationNotice('')
+          }}
+        >
+          {register
+            ? 'Hide registration request'
+            : 'New consumer? Request registration'}
+        </button>
+        {register && (
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setRegistrationNotice(
+                'Registration request prepared locally. An administrator must verify this existing synthetic service number and provision an account; no account has been created.',
+              )
+            }}
+          >
+            <label>
+              Existing synthetic service number
+              <input
+                required
+                maxLength={80}
+                value={serviceNumber}
+                onChange={(e) => {
+                  setServiceNumber(e.target.value)
+                  setRegistrationNotice('')
+                }}
+              />
+            </label>
+            <button className="btn secondary" type="submit">
+              Prepare registration request
+            </button>
+            {registrationNotice && (
+              <Notice tone="info">{registrationNotice}</Notice>
+            )}
+          </form>
+        )}
         <button className="text-button" onClick={onBack}>
           Return to synthetic demo
         </button>
@@ -173,7 +238,7 @@ export default function App() {
   const [mode, setMode] = useState('login')
   const [demoRole, setDemoRole] = useState('manager')
   const [profile, setProfile] = useState(null)
-  const [page, setPage] = useState('overview')
+  const [page, setPage] = useState(() => location.hash.slice(2) || 'overview')
   const [menu, setMenu] = useState(false)
   const [sessionError, setSessionError] = useState('')
   useEffect(() => {
@@ -192,20 +257,28 @@ export default function App() {
   const demo = mode !== 'connected'
   const previewAuth = mode === 'preview-auth'
   const role = mode === 'connected' || previewAuth ? profile?.role : demoRole
+  useEffect(() => {
+    const change = () => setPage(location.hash.slice(2) || 'overview')
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [])
   function go(next) {
     if (canAccess(role, next)) {
+      location.hash = '/' + next
       setPage(next)
       setMenu(false)
     }
   }
   function changeRole(next) {
     setDemoRole(next)
+    location.hash = '/overview'
     setPage('overview')
     setMenu(false)
   }
   function session(user) {
     setProfile(user)
     setMode('connected')
+    location.hash = '/overview'
     setPage('overview')
     setSessionError('')
   }
@@ -254,6 +327,11 @@ export default function App() {
     approvals: <Approvals {...common} />,
     assistant: <Assistant {...common} />,
     audit: <Audit {...common} />,
+    directory: <Directory {...common} />,
+    maintenance: <Maintenance {...common} />,
+    workplan: <Workplan {...common} />,
+    service: <Service {...common} />,
+    reports: <Reports {...common} />,
   }
   return (
     <div className="app">
@@ -399,8 +477,8 @@ export default function App() {
             <div className="demo-banner">
               <AlertCircle size={17} />
               <span>
-                <strong>Synthetic demonstration</strong> · Data is illustrative, not live telemetry.
-                Operational actions remain drafts.
+                <strong>Synthetic demonstration</strong> · Data is illustrative,
+                not live telemetry. Operational actions remain drafts.
               </span>
             </div>
           )}
