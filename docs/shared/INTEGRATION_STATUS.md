@@ -9,3 +9,12 @@ Base commit: **not recorded yet**. Owner: record the commit all four branches st
 | feature/ui-integration-deploy | pending | not verified | — |
 
 Agent 4: consolidate branch notes, record merged commit, actual commands/results, 28-case outcomes, and deployment limitations. Do not report success without evidence.
+
+## ML/data/integration update — 2026-12-22
+
+Actual base for feature/ml-data-integration: `62f89c48a40bfe9a1be08754deac526ad1138d58`. Current branch names in the updated owner prompts are feature/ml-data-integration, feature/backend-operations, feature/frontend-dashboards and feature/ai-rag-agents (older table reflects the initial plan).
+
+- ML/data: 37 passing tests, 10 feeders, 24 transformers, 400 service samples, 365 days hourly data, 80 synthetic events. See `docs/agent-notes/ml-data-integration.md` and `ML_DATA_DEMO.md`.
+- AI/RAG at published commit `753a76c`: reviewed named service contract; temporary combined test passed 74 cases (36 ML before additional reconciliation test + 38 AI). Adapter coordinator smoke passed; mapping and host permissions still need agreement.
+- Backend/frontend: no remote-ready branches were observed at initial inspection; final merge and full-system test deferred until PRs/authorised workflow.
+- No deployment or main merge performed.
