@@ -63,7 +63,7 @@ function Records({ value }) {
 function Answer({ result }) {
   return (
     <div className="stack">
-      <Panel title="Coordinator response" action={<Badge>{result.mode || 'Mode unknown'}</Badge>}>
+      <Panel title="Central RAG response" action={<Badge>{result.mode || 'Mode unknown'}</Badge>}>
         <p className="answer">{result.answer || 'No answer returned.'}</p>
         <Notice
           title={

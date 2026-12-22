@@ -13,6 +13,7 @@ from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFil
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from .database.schema import apply_schema
 from .complaint_intake import ComplaintIntake, ComplaintRecommendation, ComplaintRouting
 from .operations import now_iso
 from .safety import mask_pii
@@ -71,7 +72,7 @@ def create_router(authorize, operations, workspace, rag, workbook, auth, audit):
     if configured:
         Path(configured).parent.mkdir(parents=True, exist_ok=True)
     photo_db = sqlite3.connect(configured or ':memory:', check_same_thread=False)
-    photo_db.execute('CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, complaint TEXT, content BLOB)')
+    apply_schema(photo_db, "photos")
     photo_db.commit()
 
     def raw(reference):

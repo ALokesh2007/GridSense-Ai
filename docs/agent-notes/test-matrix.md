@@ -36,3 +36,16 @@ Fixture: deterministic SQLite F-12 demo data (1,850 connected consumers, T-04 re
 The F-12 combined test additionally verifies both specialist agents run and the
 field-note/asset contradiction is surfaced. This is a demo fixture, not live
 utility telemetry or a production authorization test.
+
+## Final demo validation
+
+| Check | Observed result |
+| --- | --- |
+| Backend and ML regression suite | 125 passed, including the 28 prompt-routing cases and separate outcome assertions. |
+| SQLite schema tests | 2 passed, covering all 25 table definitions and rejection of an orphan photo. |
+| Frontend checks | TypeScript, lint, production build and 18 unit tests passed. |
+| TSX browser tests | Passed the separate A1/A2 routes, combined F-12 case, cited weather, workbook area forecasts, mobile layout, complaint-to-photo-to-draft workflow, and live agent events after complaint and document uploads. |
+| Connected and legacy browser tests | All six connected role journeys passed. The legacy preview also passed sign-in, cited chat, retrieval, upload, sign-out and mobile checks. |
+| Database verification | Seven demo files passed catalog, integrity and record-link checks. A clean import yielded 36 assets, 600 services and 315,360 hourly readings. The isolated test also verified the optional six-table ML fixture and the newly uploaded photo. |
+| Live TSX proxy and local RAG | A2 returned in 3.60 s, A1 in 1.61 s, and the combined case in 1.83 s. The combined response carried 17 evidence items and three weather horizons. Each request used BGE-M3 at 1,024 dimensions with local Qdrant. |
+| Optional cloud explanations | Live Gemini requests succeeded. The TSX preview displayed a live Groq explanation with a forced Gemini failure on its isolated backend. OpenRouter was skipped because its key was unset. The browser workflow also passed with cloud explanations disabled. |

@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from .database.schema import apply_schema
 from .safety import mask_pii, safety_review
 from .matching import complaint_matches
 
@@ -84,7 +85,7 @@ class AuthService:
         path = Path(configured)
         path.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(path, check_same_thread=False)
-        db.execute("CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at TEXT NOT NULL)")
+        apply_schema(db, "sessions")
         db.commit()
         return db
 
@@ -281,7 +282,7 @@ class OperationsStore:
         path = Path(configured)
         path.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(path, check_same_thread=False)
-        db.execute("CREATE TABLE IF NOT EXISTS operations_state (id INTEGER PRIMARY KEY CHECK(id = 1), payload TEXT NOT NULL, updated_at TEXT NOT NULL)")
+        apply_schema(db, "operations")
         db.commit()
         return db
 

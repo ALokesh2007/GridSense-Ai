@@ -1,12 +1,11 @@
 """Real browser test of the supplied workbook and completion evidence journey."""
-from pathlib import Path
 from io import BytesIO
 import re
 
 from PIL import Image
 from playwright.sync_api import sync_playwright, expect
+from browser_env import BASE, screenshot_path
 
-ROOT = Path(__file__).resolve().parents[2]
 expect.set_options(timeout=120000)
 
 with sync_playwright() as playwright:
@@ -18,7 +17,7 @@ with sync_playwright() as playwright:
         page = context.new_page()
         page.set_default_timeout(120000)
         page.on('pageerror', lambda error: errors.append(str(error)))
-        page.goto('http://127.0.0.1:5173/')
+        page.goto(BASE + '/')
         page.get_by_role('navigation',name='GridSense workspace').get_by_role('link',name='Service desk').click()
         gate = page.get_by_role('heading',name='Server sign-in required').locator('..')
         gate.get_by_label('Username', exact=True).fill(role)
@@ -75,10 +74,10 @@ with sync_playwright() as playwright:
     desk.get_by_label('Forecast asset').select_option('F-01')
     desk.get_by_role('button',name='Calculate forecast').click()
     expect(desk.get_by_role('img',name=re.compile('30-day daily peak forecast'))).to_be_visible()
-    desk.screenshot(path=str(ROOT/'runtime/service-desk-desktop.png'))
+    desk.screenshot(path=screenshot_path('service-desk-desktop.png'))
     admin.set_viewport_size({'width':390,'height':844})
     assert admin.evaluate('document.documentElement.scrollWidth<=window.innerWidth'), 'Mobile overflow'
-    desk.screenshot(path=str(ROOT/'runtime/service-desk-mobile.png'))
+    desk.screenshot(path=screenshot_path('service-desk-mobile.png'))
     intake.get_by_role('button',name='Refresh queue').click()
     expect(intake.locator('.sd-detail h3')).to_have_text('Completion approved')
     expect(intake.get_by_text('RAG recommendation & cited evidence')).to_have_count(0)

@@ -1,6 +1,7 @@
 """Real HTTP + EventSource: database mutation reaches the page without reload."""
 import re
 from playwright.sync_api import sync_playwright, expect
+from browser_env import BASE, screenshot_path
 
 with sync_playwright() as p:
     browser=p.chromium.launch(channel='msedge', headless=True)
@@ -8,7 +9,7 @@ with sync_playwright() as p:
     page=context.new_page()
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
-    page.goto('http://127.0.0.1:5173/')
+    page.goto(BASE + '/')
     desk=page.locator('#live-case')
     desk.get_by_label('Demo username').fill('manager')
     desk.get_by_label('Password').fill('grid-sense-local')
@@ -29,7 +30,7 @@ with sync_playwright() as p:
     expect(live.get_by_role('status')).to_contain_text(f'generation {generation+2}',timeout=120000)
     expect(live.get_by_role('status')).to_contain_text('review_required',timeout=120000)
     expect(live.get_by_text('pipeline-evidence.txt',exact=False).last).to_be_visible(timeout=30000)
-    live.screenshot(path='../runtime/live-agent-flow.png')
+    live.screenshot(path=screenshot_path('live-agent-flow.png'))
     assert not errors,errors
     print('PASS: authenticated SSE delivered actual agent/tool/RAG events; frontend complaint and RAG upload each caused a new visible generation without page reload')
     browser.close()

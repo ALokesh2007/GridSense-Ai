@@ -8,6 +8,7 @@ import threading
 from dataclasses import asdict
 from datetime import date, timedelta
 
+from ..database.schema import apply_schema
 from ..matching import canonical_tokens, semantic_scores
 from ..safety import contains_prompt_injection, mask_pii
 from .ingestion import Chunk, DocumentIngestion
@@ -23,7 +24,7 @@ class DocumentStore(DocumentIngestion):
         self.vectors = VectorStore()
         self.chunks: list[Chunk] = []
         self.db = sqlite3.connect(db_path or ":memory:", check_same_thread=False)
-        self.db.execute("CREATE TABLE IF NOT EXISTS rag_chunks (source_id TEXT NOT NULL, title TEXT NOT NULL, version TEXT NOT NULL, effective_date TEXT NOT NULL, page_or_row TEXT, text TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, trusted INTEGER NOT NULL, PRIMARY KEY(source_id, page_or_row))")
+        apply_schema(self.db, "rag")
         self.db.commit()
         for row in self.db.execute("SELECT source_id,title,version,effective_date,page_or_row,text,kind,status,trusted FROM rag_chunks"):
             self.chunks.append(Chunk(*row[:-1], trusted=bool(row[-1])))

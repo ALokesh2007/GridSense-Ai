@@ -14,6 +14,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .database.schema import apply_schema
 from .safety import contains_prompt_injection, mask_pii
 
 
@@ -100,22 +101,7 @@ class WorkspaceStore:
         self._db.execute("PRAGMA busy_timeout=10000")
         if self.path != ":memory:":
             self._db.execute("PRAGMA journal_mode=WAL")
-        self._db.executescript("""
-            CREATE TABLE IF NOT EXISTS workspace_records (
-                module INTEGER NOT NULL CHECK(module BETWEEN 0 AND 13),
-                record_id TEXT NOT NULL,
-                payload TEXT NOT NULL,
-                version INTEGER NOT NULL CHECK(version > 0),
-                updated_at TEXT NOT NULL,
-                PRIMARY KEY(module, record_id)
-            );
-            CREATE TABLE IF NOT EXISTS workspace_audit (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                at TEXT NOT NULL, actor_id TEXT NOT NULL, actor_role TEXT NOT NULL,
-                module INTEGER NOT NULL, record_id TEXT NOT NULL,
-                action TEXT NOT NULL, version INTEGER NOT NULL
-            );
-        """)
+        apply_schema(self._db, "workspace")
         with self._lock:
             if self._db.execute("SELECT 1 FROM workspace_records LIMIT 1").fetchone() is None:
                 fixture = Path(__file__).resolve().parents[1] / "data" / "supplied-workspace.json"

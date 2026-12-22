@@ -1,6 +1,7 @@
 """Real local browser flow. Requires start-backend.ps1 and Vite, no route mocks."""
 from playwright.sync_api import sync_playwright, expect
 import re
+from browser_env import BASE, screenshot_path
 expect.set_options(timeout=120000)
 
 with sync_playwright() as p:
@@ -17,7 +18,7 @@ with sync_playwright() as p:
         ('manager','Review queue','Authorised review queue'),
         ('consumer','Complaints','My complaints'),
     ]:
-        page.goto('http://127.0.0.1:5173/legacy.html')
+        page.goto(BASE + '/legacy.html')
         page.get_by_label('Username', exact=True).fill(role)
         page.get_by_label('Password', exact=True).fill('grid-sense-local')
         page.get_by_role('button',name='Sign in',exact=True).click()
@@ -41,7 +42,7 @@ with sync_playwright() as p:
             page.get_by_role('navigation').get_by_role('button',name='AI evidence assistant',exact=True).click()
             page.get_by_label('Your question',exact=True).fill('F-12 forecast complaints and field evidence')
             page.get_by_role('button',name='Ask assistant',exact=True).click()
-            expect(page.get_by_text('Coordinator response',exact=True)).to_be_visible()
+            expect(page.get_by_text('Central RAG response',exact=True)).to_be_visible()
             expect(page.get_by_text('Agent handoffs and shared evidence',exact=True)).to_be_visible()
             expect(page.get_by_text('Cross-agent findings',exact=True)).to_be_visible()
             expect(page.get_by_text('F-12 case decision path',exact=True)).to_be_visible()
@@ -54,7 +55,7 @@ with sync_playwright() as p:
             page.get_by_label('Draft language').select_option('te')
             page.get_by_role('button',name='Prepare cautious draft').click()
             expect(page.get_by_label('Draft text')).to_have_value(re.compile('నిర్ధారించబడలేదు'))
-        page.screenshot(path='../runtime/'+role+'.png',full_page=True)
+        page.screenshot(path=screenshot_path(role+'.png'),full_page=True)
         page.get_by_role('button',name='Sign out',exact=True).click()
         expect(page.get_by_label('Username',exact=True)).to_be_visible()
         print(role, 'connected flow passed')

@@ -21,6 +21,7 @@ from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone
 
+from .database.schema import apply_schema
 from .rag.ingestion import Chunk
 from .database.connection import connect_sqlite
 from .ml.forecasting import weather_prediction
@@ -137,13 +138,7 @@ class WorkbookData:
     def _build(self, stage, content, filename):
         digest = hashlib.sha256(content).hexdigest()
         with closing(sqlite3.connect(stage)) as db:
-            db.executescript('''
-                CREATE TABLE metadata (payload TEXT NOT NULL);
-                CREATE TABLE records (sheet TEXT, row_num INTEGER, id TEXT, asset TEXT, feeder TEXT, area TEXT, at TEXT, payload TEXT, PRIMARY KEY(sheet,row_num));
-                CREATE TABLE assets (id TEXT PRIMARY KEY, kind TEXT, feeder TEXT, area TEXT, capacity REAL, unit TEXT, row_num INTEGER);
-                CREATE TABLE services (service TEXT PRIMARY KEY, id TEXT, asset TEXT, feeder TEXT, area TEXT, locality TEXT, row_num INTEGER, mapping_status TEXT);
-                CREATE TABLE loads (asset TEXT, at TEXT, kw REAL, rating REAL, reported_pct REAL, row_num INTEGER, sheet TEXT, PRIMARY KEY(asset,at));
-            ''')
+            apply_schema(db, "workbook")
             counts, duplicate_ids = Counter(), Counter()
             seen, assets, consumers = set(), {}, []
             conflicts = []
@@ -203,7 +198,6 @@ class WorkbookData:
                     conflict_count += 1
                     if len(conflicts) < 100:
                         conflicts.append({'sheet': sheet, 'row': row_num, 'reason': 'asset_register_disagreement', 'id': asset_id})
-            db.executescript('CREATE INDEX records_asset ON records(sheet,asset,at); CREATE INDEX loads_asset ON loads(asset,at);')
             load_count, earliest, latest = db.execute('SELECT COUNT(*),MIN(at),MAX(at) FROM loads').fetchone()
             report = {'source': Path(filename).name, 'sha256': digest, 'namespace': 'workbook', 'synthetic': True,
                       'imported_at': datetime.now(timezone.utc).isoformat(), 'rows_by_sheet': dict(counts),

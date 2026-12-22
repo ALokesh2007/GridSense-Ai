@@ -1,7 +1,7 @@
 """Exercise supplied role pages against the authenticated SQLite backend."""
 from playwright.sync_api import sync_playwright, expect
+from browser_env import BASE
 
-BASE = 'http://127.0.0.1:5173/'
 ROLES = [('#manager', 'manager'), ('#engineer', 'engineer'),
          ('#support', 'support'), ('#field', 'technician'), ('#consumer', 'consumer')]
 
@@ -10,7 +10,7 @@ with sync_playwright() as playwright:
     errors = []
     home = browser.new_page(viewport={'width': 1440, 'height': 900})
     home.on('pageerror', lambda error: errors.append(str(error)))
-    home.goto(BASE)
+    home.goto(BASE + '/')
     expect(home.get_by_role('navigation', name='GridSense workspace').get_by_role('link', name='Service desk')).to_be_visible()
     expect(home.locator('#live-case').get_by_role('heading', name='F-12 evidence desk')).to_be_visible()
     print('public illustrative overview visible')
@@ -19,7 +19,7 @@ with sync_playwright() as playwright:
         context = browser.new_context(viewport={'width': 1440, 'height': 900})
         page = context.new_page()
         page.on('pageerror', lambda error: errors.append(str(error)))
-        page.goto(BASE + suffix)
+        page.goto(BASE + '/' + suffix)
         gate = page.get_by_role('heading', name='Server sign-in required')
         expect(gate).to_be_visible(timeout=30000)
         gate_panel = gate.locator('..')
