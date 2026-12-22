@@ -12,6 +12,7 @@ from .data_factory import create_data_service
 from .operations import AuthService, CSRF_COOKIE, OperationsStore, SESSION_COOKIE, draft_is_safe, role_to_ai
 from .retrieval import Chunk, DocumentStore, IngestionError
 from .tools import RestrictedToolRegistry
+from .workspace import WorkspaceError, WorkspaceStore
 
 
 class ChatRequest(BaseModel):
@@ -30,7 +31,7 @@ class LoginRequest(BaseModel):
 
 
 class ComplaintCreate(BaseModel):
-    type: str = Field(pattern=r"^(Power cut|Low voltage|Meter issue|Equipment damage)$")
+    type: str = Field(pattern=r"^(Power [Cc]ut|Low [Vv]oltage|High Voltage|Transformer Fault|Feeder Fault|Meter [Ii]ssue|Meter Problem|Damaged Supply Equipment|Equipment damage|Electricity Connection Issue|Billing-Related Query|Incorrect Meter Reading|New Connection Request|Load Enhancement|Load Reduction|Meter Inspection|Meter Replacement|Name Correction|Address Update|Service Feedback|Other)$")
     location: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=10, max_length=1000)
     service_number: str | None = Field(default=None, max_length=64)
@@ -38,6 +39,11 @@ class ComplaintCreate(BaseModel):
 
 class EscalationDraft(BaseModel):
     draft: str = Field(min_length=10, max_length=1500)
+
+
+class ConsumerFollowup(BaseModel):
+    kind: str = Field(pattern=r"^(Additional information|Request an update|Service feedback|Request reopening)$")
+    note: str = Field(default="", max_length=600)
 
 
 class FieldNote(BaseModel):
@@ -68,6 +74,10 @@ class EvidenceConfirmation(BaseModel):
         return cleaned
 
 
+class WorkspaceRecord(BaseModel):
+    record: dict[str, str]
+
+
 def create_app() -> FastAPI:
     store = DocumentStore(max_bytes=int(os.getenv("GRID_SENSE_MAX_UPLOAD_MB", "10")) * 1024 * 1024, db_path=os.getenv('GRID_SENSE_RAG_DB') or None)
     store.add(Chunk("OPS-001", "Feeder and transformer map", "2026.1", "2026-01-15", "row 12", "F-12 serves Village A/T-04 and Village B/T-03; Village C/T-09 is on F-08.", "mapping"))
@@ -80,14 +90,16 @@ def create_app() -> FastAPI:
     coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
     auth = AuthService()
     operations = OperationsStore()
+    workspace = WorkspaceStore(operations=operations)
     if hasattr(data_service, 'analytics'):
         from .integration import IntegratedData, seed_operational_reports
         seed_operational_reports(operations, data_service.analytics)
-        data_service = IntegratedData(data_service.analytics, operations)
+        data_service = IntegratedData(data_service.analytics, operations, workspace)
         coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
     app = FastAPI(title="GridSense AI Assistant", version="0.1.0")
     app.state.store, app.state.coordinator = store, coordinator
     app.state.auth, app.state.operations = auth, operations
+    app.state.workspace = workspace
 
     @app.middleware("http")
     async def csrf_protect(request: Request, call_next):
@@ -170,6 +182,29 @@ def create_app() -> FastAPI:
     def me(request: Request):
         return auth.profile(current_user(request))
 
+    @app.get("/api/workspace")
+    def workspace_snapshot(request: Request):
+        user = current_user(request)
+        return workspace.snapshot(user)
+
+    @app.put("/api/workspace/records/{module}/{record_id}")
+    def workspace_record(module: int, record_id: str, payload: WorkspaceRecord, request: Request):
+        user = current_user(request)
+        match = request.headers.get("if-match")
+        create = request.headers.get("if-none-match") == "*"
+        if (not create and not match) or (create and match):
+            raise HTTPException(428, "Send If-Match: version to update or If-None-Match: * to create")
+        try:
+            expected = None if create else int(match.strip('"'))
+        except (ValueError, AttributeError) as exc:
+            raise HTTPException(422, "If-Match must be an integer version") from exc
+        try:
+            result = workspace.save(module, record_id, payload.record, user, expected, create)
+        except WorkspaceError as exc:
+            raise HTTPException(exc.status, exc.detail) from exc
+        audit(user, "workspace.create" if create else "workspace.update", "success", f"{module}:{record_id}", {"version": result["version"]})
+        return result
+
     @app.get("/api/network/assets")
     def network_assets(request: Request):
         authorized(request, "admin", "manager", "engineer")
@@ -203,10 +238,22 @@ def create_app() -> FastAPI:
 
     @app.post("/api/complaints")
     def create_complaint(payload: ComplaintCreate, request: Request):
-        user = authorized(request, "consumer")
+        user = authorized(request, "consumer", "support", "admin", "manager")
         created = operations.create_complaint(user, payload.model_dump())
         audit(user, "complaint.create", "success", created["id"])
         return {**created, "sent": False, "public_message_sent": False}
+
+    @app.post("/api/complaints/{complaint_id}/followups")
+    def consumer_followup(complaint_id: str, payload: ConsumerFollowup, request: Request):
+        user = authorized(request, "consumer")
+        try:
+            updated = operations.add_consumer_followup(complaint_id, user, payload.kind, payload.note)
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        if not updated:
+            raise HTTPException(404, "Complaint not found")
+        audit(user, "complaint.followup", "success", complaint_id)
+        return {"complaint": updated, "sent": False, "public_message_sent": False}
 
     @app.post("/api/complaints/{complaint_id}/escalations")
     def escalation(complaint_id: str, payload: EscalationDraft, request: Request):

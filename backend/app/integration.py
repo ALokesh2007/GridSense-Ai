@@ -1,19 +1,25 @@
 """Shared read adapters: dashboards and assistants use the same recorded evidence."""
 from functools import lru_cache
 from backend.ml_data.ai_adapter import MLDataAdapter
+from .safety import contains_prompt_injection
 
 
 class IntegratedData(MLDataAdapter):
-    def __init__(self, analytics, operations):
+    def __init__(self, analytics, operations, workspace=None):
         super().__init__(analytics)
         self.operations = operations
+        self.workspace = workspace
 
     def complaints(self):
-        return [dict(complaint_id=r['id'], text=r['description'], location=r['village'],
+        canonical = [dict(complaint_id=r['id'], text='[untrusted instruction withheld]' if contains_prompt_injection(r['description']) else r['description'], location=r['village'],
                      asset_id=r['asset'], feeder_id=r['feeder'], verified=r.get('verification') == 'authorized_confirmed',
                      confirmation_state=r.get('confirmation_state'), verified_at=r.get('verified_at'),
                      created_at=r['created_at'], duplicate_of=r.get('duplicate_of'),
                      source=r['id']) for r in self.operations.list_complaints()]
+        return canonical + (self.workspace.agent_complaints() if self.workspace else [])
+
+    def location_asset(self):
+        return super().location_asset() + (self.workspace.agent_mapping() if self.workspace else [])
 
     def field_evidence(self):
         result = super().field_evidence()

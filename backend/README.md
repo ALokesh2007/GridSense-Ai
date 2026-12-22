@@ -55,6 +55,15 @@ Set `GRID_SENSE_OPERATIONS_DB` and `GRID_SENSE_SESSION_DB` to SQLite paths to
 preserve operational records and hashed sessions across local restarts. Empty
 values use isolated in-memory state for tests.
 
+The supplied React role pages use `GET /api/workspace` for role-filtered SQLite
+records and `PUT /api/workspace/records/{module}/{record_id}` for versioned
+planning edits. Set `GRID_SENSE_WORKSPACE_DB`, or let it default to
+`workspace.sqlite` beside `GRID_SENSE_OPERATIONS_DB`. New consumer and support
+complaints use the canonical `POST /api/complaints` route and are visible to the
+consumer agent; owner-only follow-ups use `POST /api/complaints/{id}/followups`.
+See `docs/agent-notes/database-backed-workspace.md` for the exact contract and
+the distinction between planning drafts and verified ML/operational evidence.
+
 Field notes and statuses are observations only. The backend has no equipment
 switching, crew dispatch, public-send or unverified-restoration endpoint. See
 `docs/agent-notes/backend-operations.md` for the route matrix and limitations.

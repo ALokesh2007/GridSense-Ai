@@ -31,8 +31,8 @@ export default function FieldCentre({workspace,logs,update,exit}:{workspace:Entr
     if(!row)return 'This task is not assigned to this demo technician.'
     const result=applyFieldAction(row,command)
     if('error' in result)return result.error
-    update(8,result.row,`Field demo · ${result.message}`)
-    setNotice(`${result.message}. Shared within this browser session.`)
+    void Promise.resolve(update(8,result.row,`Field demo · ${result.message}`)).then(saved =>
+      setNotice(saved ? `${result.message}. Saved as an unverified SQLite draft.` : 'The backend did not save this field draft. Review the error banner.'))
   }
   const nav=<nav aria-label="Field Technician modules" className="space-y-1">{fieldModules.map(([key,label,,glyph])=><button key={key} type="button" onClick={()=>go(key)} aria-current={page===key?'page':undefined} className={`flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-extrabold ${page===key?'bg-sector-charcoal text-white':'hover:bg-sector-ivory'}`}><span className={page===key?'text-sector-sky':''}><Glyph name={glyph} size={17}/></span>{label}</button>)}</nav>
   return <main className="mx-auto max-w-[1600px] px-3 py-4 text-sector-charcoal sm:px-6 sm:py-6 lg:px-8 lg:py-7">
@@ -50,11 +50,11 @@ export default function FieldCentre({workspace,logs,update,exit}:{workspace:Entr
       <aside className={`${surface} sticky top-4 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto p-2.5 xl:block`}><p className="px-2.5 pb-2 pt-1 text-xs font-extrabold uppercase tracking-[.15em] text-muted">Field workspace</p>{nav}<div className="mt-3 grid gap-1 border-t border-sector-charcoal/10 pt-2"><button type="button" aria-current={page==='performance'?'page':undefined} className={`${button} justify-start ${page==='performance'?'bg-sector-charcoal text-white':''}`} onClick={()=>go('performance')}><Glyph name="chart" size={16}/> Field performance</button><button className={`${button} justify-between`} type="button" onClick={exit}>Return to Admin <Glyph name="arrow" size={15}/></button></div></aside>
       <div className="min-w-0 space-y-3">
         <section className="rounded-[24px] border border-white bg-gradient-to-br from-white via-sector-ivory to-sector-sky p-4 shadow-[0_5px_16px_#34382b0b] sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold uppercase tracking-[.12em]">Andhra Pradesh · Field operations</span><span className="rounded-full bg-sector-yellow px-3 py-1.5 text-xs font-extrabold">Synthetic demo · no sign-in</span></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold uppercase tracking-[.12em]">Andhra Pradesh · Field operations</span><span className="rounded-full bg-sector-yellow px-3 py-1.5 text-xs font-extrabold">Authenticated · synthetic data</span></div>
           <h1 ref={ref} tabIndex={-1} className="mt-3 font-display text-[clamp(2.1rem,5vw,3.65rem)] leading-[.98] tracking-[-.055em]">{current?.[2]||'Field Performance Analytics'}</h1>
           <p className="mt-2 max-w-3xl text-sm font-semibold sm:text-base">{page==='overview'?subtitle:'Work with assigned tasks and sample site information only.'}</p>
           {page==='overview'&&<><p className="mt-2 text-sm font-extrabold">Welcome back! Here are your assigned field activities and infrastructure updates.</p><Identity scope={scope}/></>}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-muted">Session-only preview. No live dispatch, location tracking, or real permissions.</p><button type="button" className={action} onClick={()=>setModal('assistant')} aria-haspopup="dialog"><Glyph name="search" size={16}/> Field Intelligence</button></div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-muted">Server-scoped assignments. No live dispatch or location tracking.</p><button type="button" className={action} onClick={()=>setModal('assistant')} aria-haspopup="dialog"><Glyph name="search" size={16}/> Field Intelligence</button></div>
         </section>
         {notice&&<p className="rounded-xl bg-sector-green p-3 text-sm font-bold" role="status">{notice}</p>}
         {page==='overview'?<Overview scope={scope} go={go} assistant={()=>setModal('assistant')}/>:page==='notifications'?<Notifications events={events} read={read} markAll={()=>setRead(events.map(event=>event.key))} open={event=>{setRead(prev=>[...prev,event.key]);go('tasks',event.task.id)}}/>:<FieldWorkspace key={page} page={page} id={id} scope={scope} logs={logs} go={go} write={write}/>}

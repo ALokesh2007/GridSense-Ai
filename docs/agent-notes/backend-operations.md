@@ -31,7 +31,10 @@ navigation visibility is not an authorization boundary.
 | `GET /api/network/assets` | admin/manager/engineer | Synthetic assets; verification is explicit. |
 | `GET /api/complaints?q=` | admin/manager/engineer/support | Search returns masked records. |
 | `GET /api/complaints/mine` | authenticated | Consumers are limited to their own records. |
-| `POST /api/complaints` | consumer | Creates an unverified complaint; only the last four service digits are retained. |
+| `POST /api/complaints` | consumer/support/manager/admin | Creates an unverified complaint; only the last four service digits are retained. Staff registration is never assigned to the staff actor as consumer owner. |
+| `POST /api/complaints/{id}/followups` | owning consumer | Adds a masked note without changing verification or sending a message. |
+| `GET /api/workspace` | authenticated; role-scoped | SQLite planning records and per-record versions for the supplied dashboards. |
+| `PUT /api/workspace/records/{module}/{id}` | module-specific staff roles | Versioned, audited draft edits; requires `If-Match` or `If-None-Match`. |
 | `POST /api/complaints/{id}/escalations` | admin/manager/support | Creates a review draft with `sent=false`; no public communication occurs. |
 | `GET /api/complaints/{id}` | authenticated | Returns a scoped masked complaint; consumers cannot read another consumer's record. |
 | `POST /api/complaints/{id}/confirmation` | admin/manager/engineer | Requires `evidence_verified=true`, evidence references and a source; explicitly records authorized confirmation only. |
