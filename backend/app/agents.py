@@ -128,7 +128,8 @@ class CoordinatorAgent:
         self.demand, self.consumer = DemandNetworkAgent(tools), ConsumerFieldAgent(tools)
         self.provider = provider or OptionalProvider()
 
-    def run(self, question: str, role: str = "planner") -> dict:
+    def run(self, question: str, role: str = "planner", emit=None) -> dict:
+        emit = emit or (lambda *args, **kwargs: None)
         masked = mask_pii(question)
         unsafe, safety_reasons = safety_review(question)
         if role not in self.known_roles:
@@ -136,16 +137,22 @@ class CoordinatorAgent:
         q = masked.lower()
         wants_demand = role in {'admin','planner','operator'} and any(w in q for w in ("load", "capacity", "forecast", "feeder", "transformer", "demand", "overload", "f-12", "affected", "hospital", "critical"))
         wants_field = role in {'admin','planner','staff','field_coordinator'} and any(w in q for w in ("complaint", "voltage", "location", "village", "field", "market", "outage", "interruption", "repair", "duplicate", "telugu", "కరెంట్", "karent"))
+        emit('rag.requested', 'coordinator', 'central_rag', {'query': masked})
         retrieval = self.store.case_policies(masked, REQUIRED_POLICIES) if wants_demand and wants_field else self.store.search(masked)
+        emit('rag.retrieved', 'central_rag', 'coordinator', {'citations': retrieval['results'], 'review_required': retrieval['review_required']})
         agents: list[AgentResult] = []
         handoff_trace = []
         if wants_demand:
+            emit('agent.requested', 'coordinator', 'demand_network', {'source_ids': [h['source_id'] for h in retrieval['results']]})
             demand_result = self.demand.run(masked, retrieval["results"])
+            emit('agent.completed', 'demand_network', 'coordinator', demand_result.handoff)
             agents.append(demand_result)
             handoff_trace.append({'from': 'coordinator', 'to': 'demand_network', 'rag_source_ids': [h['source_id'] for h in retrieval['results']]})
         if wants_field:
             network_handoff = next((a.handoff for a in agents if a.agent == 'demand_network'), None)
+            emit('agent.requested', 'demand_network' if network_handoff else 'coordinator', 'consumer_field', {'network_handoff': network_handoff})
             consumer_result = self.consumer.run(masked, retrieval["results"], network_handoff)
+            emit('agent.completed', 'consumer_field', 'demand_network' if network_handoff else 'coordinator', consumer_result.handoff)
             agents.append(consumer_result)
             handoff_trace.append({'from': 'demand_network' if network_handoff else 'coordinator', 'to': 'consumer_field',
                                   'asset_id': network_handoff['asset_id'] if network_handoff else None,
@@ -174,6 +181,7 @@ class CoordinatorAgent:
                 evidence_ledger.append({'source_id': network['model_evaluation_source'], 'kind': 'model_evaluation', 'asset_id': network['asset_id'], 'simulated': True})
         if network and field_result and field_result.get('summary'):
             reconciliation = self.demand.reconcile(network, field_result)
+            emit('agent.reconciled', 'demand_network', 'coordinator', reconciliation)
             handoff_trace.append({'from': 'consumer_field', 'to': 'demand_network',
                                   'report_count': reconciliation['report_count'], 'field_asset_conflict': reconciliation['field_asset_conflict']})
             if reconciliation['field_asset_conflict']:
@@ -232,6 +240,7 @@ class CoordinatorAgent:
                     provider_used = True
             except RuntimeError as exc:
                 provider_error = str(exc)
+        emit('coordinator.decided', 'coordinator', 'staff_review', {'review_required': review, 'conflicts': conflicts, 'review_reasons': (case_brief or {}).get('review_reasons', [])})
         return {
             "answer": mask_pii(answer), "route": [a.agent for a in agents] or ["retrieval_only"],
             "evidence": retrieval["results"], "agent_results": [asdict(a) for a in agents],

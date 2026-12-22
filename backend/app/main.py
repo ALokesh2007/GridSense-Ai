@@ -1,10 +1,14 @@
 from __future__ import annotations
+import asyncio
+import json
+from contextlib import asynccontextmanager
 import hmac
 import os
 import secrets
 import uuid
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 from .agents import CoordinatorAgent
 from .communication import draft_update
@@ -13,6 +17,16 @@ from .operations import AuthService, CSRF_COOKIE, OperationsStore, SESSION_COOKI
 from .retrieval import Chunk, DocumentStore, IngestionError
 from .tools import RestrictedToolRegistry
 from .workspace import WorkspaceError, WorkspaceStore
+from .workflow import CaseWorkflow
+
+
+class LiveCaseCreate(BaseModel):
+    asset_id: str = Field(default="F-12", pattern=r"^[FT]-[0-9]{2}$")
+
+
+class LiveCaseReview(BaseModel):
+    generation: int = Field(ge=1)
+    decision: str = Field(pattern=r"^(request_evidence|accept_recommendation|reject_recommendation)$")
 
 
 class ChatRequest(BaseModel):
@@ -96,7 +110,20 @@ def create_app() -> FastAPI:
         seed_operational_reports(operations, data_service.analytics)
         data_service = IntegratedData(data_service.analytics, operations, workspace)
         coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
-    app = FastAPI(title="GridSense AI Assistant", version="0.1.0")
+    else:
+        from .operational_data import OperationalEvidence
+        data_service = OperationalEvidence(data_service, operations, workspace)
+        coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
+    workflow = CaseWorkflow(coordinator, operations, workspace, store)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        workflow.start()
+        yield
+        await run_in_threadpool(workflow.close)
+
+    app = FastAPI(title="GridSense AI Assistant", version="0.2.0", lifespan=lifespan)
+    app.state.workflow = workflow
     app.state.store, app.state.coordinator = store, coordinator
     app.state.auth, app.state.operations = auth, operations
     app.state.workspace = workspace
@@ -139,6 +166,7 @@ def create_app() -> FastAPI:
 
     def audit(user: dict, action: str, outcome: str, target: str | None = None, details: dict | None = None) -> None:
         operations.add_audit(user, action, outcome, target, details)
+        workflow.notify()
 
     def ml_authorize(request: Request):
         # Synthetic ML is decision support.  It is readable by authenticated
@@ -146,7 +174,7 @@ def create_app() -> FastAPI:
         return authorized(request, "admin", "manager", "engineer")
 
     @app.get("/health")
-    def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "data_service": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session"}
+    def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "data_service": type(getattr(data_service, "data", data_service)).__name__, "evidence_adapter": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session"}
 
     @app.post("/api/auth/login")
     def login(payload: LoginRequest, response: Response, http_request: Request):
@@ -375,6 +403,85 @@ def create_app() -> FastAPI:
         audit(user, "admin.audit.read", "success")
         return {"items": operations.audit, "count": len(operations.audit), "pii": "masked"}
 
+    @app.post('/api/cases', status_code=202)
+    def create_live_case(payload: LiveCaseCreate, request: Request):
+        user = authorized(request, 'admin', 'manager')
+        try:
+            if not data_service.capacity(payload.asset_id).get('verified_data'):
+                raise ValueError('Missing capacity')
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(422, 'Unknown canonical network asset') from exc
+        question = f'{payload.asset_id} forecast, low voltage complaints, field note and maintenance'
+        return workflow.create(question, payload.asset_id, user)
+
+    @app.get('/api/cases')
+    def live_cases(request: Request):
+        authorized(request, 'admin', 'manager')
+        return {'items': [{key: value for key, value in case.items() if key != 'result'} for case in workflow.list()]}
+
+    def existing_case(case_id):
+        try:
+            return workflow.get(case_id)
+        except KeyError as exc:
+            raise HTTPException(404, 'Case not found') from exc
+
+    @app.get('/api/cases/{case_id}')
+    def live_case(case_id: str, request: Request):
+        authorized(request, 'admin', 'manager')
+        return existing_case(case_id)
+
+    @app.get('/api/cases/{case_id}/events')
+    def live_case_events(case_id: str, request: Request, after: int = 0):
+        authorized(request, 'admin', 'manager')
+        existing_case(case_id)
+        if after < 0:
+            raise HTTPException(422, 'Cursor must be non-negative')
+        return {'items': workflow.events(case_id, after)}
+
+    @app.get('/api/cases/{case_id}/stream')
+    async def live_case_stream(case_id: str, request: Request, after: int = 0):
+        authorized(request, 'admin', 'manager')
+        existing_case(case_id)
+        try:
+            cursor = max(after, int(request.headers.get('last-event-id', '0')))
+            if cursor < 0:
+                raise ValueError()
+        except ValueError as exc:
+            raise HTTPException(422, 'Invalid event cursor') from exc
+
+        async def stream():
+            nonlocal cursor
+            while not await request.is_disconnected():
+                try:
+                    authorized(request, 'admin', 'manager')
+                except HTTPException:
+                    yield 'event: session_expired\ndata: {}\n\n'
+                    return
+                events = workflow.events(case_id, cursor)
+                for event in events:
+                    cursor = event['sequence']
+                    yield f"id: {cursor}\nevent: case_event\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+                if not events:
+                    yield ': heartbeat\n\n'
+                await asyncio.sleep(0.5)
+        return StreamingResponse(stream(), media_type='text/event-stream', headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store'})
+
+    @app.post('/api/cases/{case_id}/retry', status_code=202)
+    def retry_case(case_id: str, request: Request):
+        authorized(request, 'admin', 'manager')
+        existing_case(case_id)
+        workflow.retry(case_id)
+        return workflow.get(case_id)
+
+    @app.post('/api/cases/{case_id}/review')
+    def review_case(case_id: str, payload: LiveCaseReview, request: Request):
+        user = authorized(request, 'admin', 'manager')
+        existing_case(case_id)
+        try:
+            return workflow.review(case_id, payload.generation, payload.decision, user)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
     @app.post("/api/chat")
     def chat(request: ChatRequest, http_request: Request):
         user = authorized(http_request, "admin", "manager", "engineer", "support")
@@ -391,8 +498,13 @@ def create_app() -> FastAPI:
     @app.post("/api/documents/upload")
     async def upload(http_request: Request, file: UploadFile = File(...)):
         authorized(http_request, "admin", "manager", "engineer")
-        try: chunks = store.ingest(file.filename or "upload", await file.read(store.max_bytes + 1))
+        content = await file.read(store.max_bytes + 1)
+        def ingest():
+            with workflow.source_lock:
+                return store.ingest(file.filename or "upload", content)
+        try: chunks = await run_in_threadpool(ingest)
         except IngestionError as exc: raise HTTPException(status_code=400, detail=str(exc)) from exc
+        workflow.notify()
         return {"source": file.filename, "chunks": len(chunks), "citations": [c.citation() for c in chunks], "trusted": False}
 
     try:

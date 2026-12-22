@@ -1,3 +1,4 @@
+import LiveCaseFlow from './supplied/LiveCaseFlow'
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowRight, Bot, ClipboardCheck, FileText, GitMerge, RefreshCcw, ShieldAlert, TrendingUp } from 'lucide-react'
 import { api } from './api.js'
@@ -59,7 +60,7 @@ export default function CaseCenter({ demo, previewAuth, role, onNavigate }) {
   const maintenance = caseData?.maintenance
   const draft = caseData?.communication_drafts?.[language]
 
-  return <div className="case-screen">
+  return <div className="case-screen"><LiveCaseFlow/>
     <header className="case-hero">
       <div>
         <span className="case-eyebrow">GridSense AI · controlled evidence</span>

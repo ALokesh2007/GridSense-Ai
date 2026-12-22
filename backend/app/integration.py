@@ -23,7 +23,8 @@ class IntegratedData(MLDataAdapter):
 
     def field_evidence(self):
         result = super().field_evidence()
-        result['observations'] = [h for t in self.operations.list_tasks() for h in t.get('history', [])]
+        result['observations'] = [dict(task_id=t['id'], asset_id=t['asset'], **h) for t in self.operations.list_tasks() for h in t.get('history', [])]
+        result['observation_count'] = len(result['observations'])
         return result
 
     def weather(self):

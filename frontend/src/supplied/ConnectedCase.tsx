@@ -1,3 +1,4 @@
+import LiveCaseFlow from './LiveCaseFlow'
 import { useEffect, useState, type FormEvent } from 'react'
 
 type Session = { id: string; role: string; display_name?: string }
@@ -82,7 +83,7 @@ export default function ConnectedCase() {
 
   const combinedAccess = session && ['admin', 'manager'].includes(session.role)
   const current = result?.case_brief
-  return <section id="live-case" aria-label="Connected F-12 case" className="scroll-mt-5 rounded-[28px] border border-white bg-[#fbfbf8] p-5 shadow-[0_5px_20px_#34382b12] sm:p-8">
+  return <><LiveCaseFlow/><section id="live-case" aria-label="Connected F-12 case" className="scroll-mt-5 rounded-[28px] border border-white bg-[#fbfbf8] p-5 shadow-[0_5px_20px_#34382b12] sm:p-8">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div><span className="rounded-full bg-[#dcebed] px-3 py-1 text-xs font-extrabold uppercase tracking-widest text-[#315665]">Authenticated case workflow</span>
         <h2 className="mt-4 font-display text-[clamp(2rem,4vw,3.4rem)] leading-none tracking-[-.055em]">F-12 evidence desk</h2>
@@ -105,5 +106,5 @@ export default function ConnectedCase() {
       <div className="rounded-2xl bg-sector-ivory p-5"><h3 className="font-display text-xl">Draft next step</h3><p className="mt-2 text-sm">{current.recommended_actions[0]?.draft || 'Staff review required.'}</p><p className="mt-3 text-xs font-bold">No equipment operation, crew dispatch or public message. Consumer text remains a draft.</p></div>
       <a href="/connected.html" className="text-sm font-extrabold underline lg:col-span-3">Open the chatbot for full citations, Telugu draft and all agent tools →</a>
     </div>}
-  </section>
+  </section></>
 }

@@ -68,3 +68,9 @@ Field notes and statuses are observations only. The backend has no equipment
 switching, crew dispatch, public-send or unverified-restoration endpoint. See
 `docs/agent-notes/backend-operations.md` for the route matrix and limitations.
 
+
+Live case runs are exposed under `/api/cases`, with durable generation history
+and authenticated SSE at `/api/cases/{id}/stream`. Set `GRID_SENSE_WORKFLOW_DB`
+for a persistent case database, or use the file alongside the operations DB.
+Run one application worker. See `docs/agent-notes/live-agent-caseflow.md` for the
+complete contract, source invalidation and generation-bound staff review.

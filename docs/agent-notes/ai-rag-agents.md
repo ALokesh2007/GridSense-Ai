@@ -35,3 +35,7 @@ The combined PS03 workflow is documented in `core-caseflow.md`. It adds one cent
 The combined tests cover no-key mode, citations, three-agent routing and restrictions, Telugu matching, different-location non-merges, stale/conflicting rules, prompt injection, unauthorised switching, false restoration, six-role RBAC, CSRF, complaint/field/review workflow and ML forecasts. On this PS03 case-flow extension, `$env:OPENBLAS_NUM_THREADS='1'; python -m pytest -q --tb=short` passed **102 tests**. Frontend lint and build passed; `npm test` passed **18 tests**. Browser smoke `python -u tests/connected_smoke.py` passed **all six connected role flows**, including the Telugu draft, manager crew-plan view and F-12 decision panel. The first full network forecast loads slowly while the synthetic models warm their cache.
 
 This is a local synthetic demonstration, not a production utility system. Enterprise identity, live data, calibrated outage probability, OCR, broader Telugu coverage, independent restoration verification, actual dispatch/messaging integrations and some P1/P2 management/reporting features in the supplied checklist remain incomplete.
+
+## Live workflow integration
+
+The central RAG and three agents now publish actual tool and handoff events through persisted case generations and an authenticated SSE stream. See [live workflow contracts and verification](live-agent-caseflow.md).

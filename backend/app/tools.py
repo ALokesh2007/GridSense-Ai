@@ -19,6 +19,17 @@ class RestrictedToolRegistry:
     def call(self, agent: str, tool: str, **kwargs):
         if tool not in self.permissions.get(agent, set()):
             raise PermissionError(f"{agent} is not allowed to use {tool}")
+        emit = getattr(self, 'emit', None)
+        if emit:
+            emit('tool.requested', agent, 'controlled_backend', {'tool': tool, 'arguments': kwargs})
+        result = self._call(agent, tool, **kwargs)
+        if emit:
+            emit('tool.completed', 'controlled_backend', agent, {'tool': tool, 'result': result})
+        return result
+
+    def _call(self, agent: str, tool: str, **kwargs):
+        if tool not in self.permissions.get(agent, set()):
+            raise PermissionError(f"{agent} is not allowed to use {tool}")
         if tool == "load_history": return self.data.load_history(kwargs.get("feeder_id", "F-12"))
         if tool == "capacity":
             return self.data.capacity(kwargs.get("feeder_id", "F-12"))

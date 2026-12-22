@@ -39,3 +39,13 @@ python -u tests/connected_smoke.py
 ```
 
 The browser scripts need Playwright and an installed Microsoft Edge browser. See [exact frontend integration notes](../docs/agent-notes/supplied-frontend-integration.md) for the two entry points, source mapping and limitations. Backend/RAG setup, optional Gemini key and no-key operation are in [AI agent notes](../docs/agent-notes/ai-rag-agents.md).
+
+## Live case communication
+
+Sign into the supplied frontend as manager/admin and open **Live agent data flow**.
+The panel streams actual central RAG retrieval, tool calls, specialist handoffs,
+reconciliation and coordinator decisions. Save a complaint in the panel or upload
+a document to trigger a new database-backed case generation without reloading.
+The same panel appears in the connected case center. Full API, data-flow diagram,
+recovery behaviour and deployment boundaries are in
+[the live workflow notes](../docs/agent-notes/live-agent-caseflow.md).
