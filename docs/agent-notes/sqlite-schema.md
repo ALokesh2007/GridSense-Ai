@@ -1,11 +1,11 @@
 # GridSense SQLite schema
 
-The app and importers load their table definitions from [the SQLite SQL files](../../backend/app/database/sql/). The configured demo uses seven databases and 14 tables. There are also six tables in the optional ML fixture and five in the in-memory fallback.
+The app and importers load their table definitions from [the SQLite SQL files](../../backend/app/database/sql/). The configured demo uses seven databases and 15 tables. There are also six tables in the optional ML fixture and five in the in-memory fallback.
 
 | Database | Tables | What it stores |
 | --- | --- | --- |
 | `operations.sqlite` | `operations_state` | Singleton JSON snapshot for complaints, tasks, reviews, and the operations audit. |
-| `sessions.sqlite` | `sessions` | Hashed session tokens, user IDs, and expiration times for role-based access. |
+| `sessions.sqlite` | `sessions`, `deleted_accounts` | Hashed sessions and persistent deletion markers that prevent deleted accounts from being recreated by startup configuration. |
 | `workspace.sqlite` | `workspace_records`, `workspace_audit` | Versioned records and audit entries for authenticated dashboard modules. |
 | `workflow.sqlite` | `live_cases`, `case_runs`, `case_events` | Central RAG cases, agent results by generation, and events replayed by the live dashboard. |
 | `rag.sqlite` | `rag_chunks` | Uploaded knowledge chunks and citation metadata, including version, source location, and trust status. Vectors are indexed in local Qdrant. |

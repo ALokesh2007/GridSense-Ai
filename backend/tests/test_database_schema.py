@@ -16,7 +16,16 @@ def test_all_schema_files_can_initialize_sqlite():
             table_count += connection.execute(
                 "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'"
             ).fetchone()[0]
-    assert table_count == 25
+    assert table_count == 26
+
+
+def test_session_schema_preserves_account_deletion_markers():
+    with closing(sqlite3.connect(':memory:')) as connection:
+        apply_schema(connection, 'sessions')
+        connection.execute("INSERT INTO deleted_accounts VALUES ('USR-test', 'test', '2026-12-22')")
+        connection.commit()
+        apply_schema(connection, 'sessions')
+        assert connection.execute('SELECT user_id,username FROM deleted_accounts').fetchall() == [('USR-test', 'test')]
 
 
 def test_verifier_rejects_a_photo_without_a_matching_complaint(tmp_path):
