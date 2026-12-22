@@ -34,7 +34,7 @@ class ControlledDataService:
         self.connection.executemany("INSERT INTO complaints VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
             ("C-101", "Low voltage near market", "en", "Village A", "T-04", "F-12", now.isoformat(), 0),
             ("C-102", "కరెంట్ వోల్టేజ్ తక్కువ market", "te", "Village A", "T-04", "F-12", now.isoformat(), 0),
-            ("C-103", "low voltage near market", "en", "Village B", "T-09", "F-08", now.isoformat(), 0),
+            ("C-103", "low voltage near market", "en", "Village C", "T-09", "F-08", now.isoformat(), 0),
         ])
         self.connection.execute("INSERT INTO field_evidence VALUES (?, ?, ?, ?, ?)", ("FE-12", "T-09", "Field note references a different transformer", "unverified", None))
         self.connection.commit()
@@ -61,7 +61,7 @@ class ControlledDataService:
         return self._records(pd.read_sql_query("SELECT complaint_id, text, language, location, asset_id, feeder_id, created_at, verified FROM complaints", self.connection))
 
     def location_asset(self) -> list[dict[str, Any]]:
-        return [{"location": "Village A", "asset_id": "T-04", "feeder_id": "F-12"}, {"location": "Village B", "asset_id": "T-09", "feeder_id": "F-08"}]
+        return [{"location": "Village A", "asset_id": "T-04", "feeder_id": "F-12"}, {"location": "Village B", "asset_id": "T-03", "feeder_id": "F-12"}, {"location": "Village C", "asset_id": "T-09", "feeder_id": "F-08"}]
 
     def alerts(self) -> list[dict[str, Any]]:
         return [{"asset_id": "T-04", "type": "repeat_high_load", "count": 3, "source": "synthetic-alert-fixture"}]

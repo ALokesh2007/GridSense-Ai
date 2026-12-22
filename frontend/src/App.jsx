@@ -81,8 +81,8 @@ function Login({ onSession, onBack }) {
           demo role.
         </p>
         <Notice tone="info">
-          Authentication contract is pending on the operations branch. Do not enter production
-          credentials until your team has verified the configured backend.
+          This local host uses server-side sessions and role permissions. Use a configured local
+          account; never enter production credentials into an untrusted development host.
         </Notice>
         <form className="form" onSubmit={login}>
           <label>

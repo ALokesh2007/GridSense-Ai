@@ -31,5 +31,5 @@ class RestrictedToolRegistry:
         if tool == "location_asset": return {"verified_data": self.data.location_asset()}
         if tool == "field_evidence": return {"verified_data": self.data.field_evidence()}
         if tool == "draft_update": return {"draft": "Draft only: staff verification is required before any public update.", "sent": False}
-        if tool == "inspection_priorities": return {"recommendation": ["Inspect T-04 after staff approval", "Verify Village B mapping before merging complaints"], "dispatch_requested": False}
+        if tool == "inspection_priorities": return {"recommendation": ["Inspect T-04 after staff approval", "Verify Village B/T-03 versus Village C/T-09 before merging complaints"], "dispatch_requested": False}
         raise KeyError(tool)

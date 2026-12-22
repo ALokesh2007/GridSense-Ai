@@ -32,3 +32,17 @@ They do not accept model-generated SQL. Set `GRID_SENSE_MAX_UPLOAD_MB` to alter
 the upload limit. If `GRID_SENSE_LLM_PROVIDER=gemini`, the optional provider
 adapter reads `.env` and uses grounded citations; errors fall back to the local
 answer path.
+
+## Operations session
+
+The integrated host exposes local-session operations routes for complaints,
+field observations, review decisions, admin users and audit records. Login with
+`POST /api/auth/login`; the server sets an opaque HttpOnly cookie and enforces
+the role on every route. The development fixture creates `admin`, `manager`,
+`engineer`, `technician`, `support` and `consumer` accounts using
+`GRID_SENSE_LOCAL_PASSWORD` (default `grid-sense-local`). Configure
+`GRID_SENSE_USERS_JSON` with pre-hashed passwords for a shared environment.
+
+Field notes and statuses are observations only. The backend has no equipment
+switching, crew dispatch, public-send or unverified-restoration endpoint. See
+`docs/agent-notes/backend-operations.md` for the route matrix and limitations.
