@@ -69,11 +69,11 @@ export default function ConsumerPortal({workspace,update,exit}:{workspace:Entry[
       <aside className={`${surface} sticky top-4 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto p-2.5 xl:block`}><p className="px-2.5 pb-2 pt-1 text-sm font-extrabold text-muted">My electricity</p>{nav}<button type="button" onClick={exit} className={`${button} mt-3 w-full justify-between`}>Exit demo <Glyph name="arrow" size={15}/></button></aside>
       <div className="min-w-0 space-y-3">
         <section className="relative overflow-hidden rounded-[24px] border border-white bg-gradient-to-br from-white via-sector-ivory to-sector-sky p-4 shadow-[0_5px_16px_#34382b0b] sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2"><span className={`${badge} bg-white uppercase tracking-widest`}>Andhra Pradesh · Consumer services</span><span className={`${badge} bg-sector-yellow`}>Sample account · no sign-in</span></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><span className={`${badge} bg-white uppercase tracking-widest`}>Andhra Pradesh · Consumer services</span><span className={`${badge} bg-sector-yellow`}>Authenticated sample account</span></div>
           <h1 ref={heading} tabIndex={-1} className="mt-3 font-display text-[clamp(2rem,5vw,3.65rem)] leading-[.98] tracking-[-.055em]">{current[2]}</h1>
           <p className="mt-2 text-sm font-semibold sm:text-base">{page==='overview'?'Your electricity, your usage, your service — everything in one place.':`${connection.category} service in ${connection.village} · ${safeService(connection.service)}`}</p>
           {page==='overview'&&<div className="mt-4 flex flex-wrap items-center gap-2 text-sm"><strong className="rounded-full bg-white px-3 py-2">Welcome back, {accountName}</strong><span>{connection.village} · {connection.area} · {connection.id}</span></div>}
-          <p className={note}>Session-only preview. No live readings, payments or external notifications.</p>
+          <p className={note}>Connection and complaint records load from the local backend. Bills remain sample calculations; no live readings, payments or external notifications.</p>
         </section>
         {feedback&&<p className="rounded-xl bg-sector-green p-3 text-sm font-bold" role="status">{feedback}</p>}
         {page==='overview'&&<>
@@ -165,7 +165,9 @@ function Complaints({connection,complaints,workspace,selected,select,topic,updat
       if(existing){select(existing.id);throw new Error(`This submission already exists as ${existing.id}. No duplicate was created.`)}
       const photo=await attachment(data.get('photo'))
       const row:Entry={id:inboxId(),name:category,info:`${connection.village} · Service ${safeService(connection.service)}`,status:'New',area:connection.area,division:connection.division,village:connection.village,street:connection.street,category,description,issueAt,consumerAdditional:String(data.get('additional')||'').trim(),connectionId:connection.id,consumer:connection.name,consumerCategory:connection.category,service:safeService(connection.service),feeder:connection.feeder,transformer:connection.transformer,channel:'Consumer portal',priority:'Routine',language:'English',date:asDate(),reported:asTime(),receivedAt:String(Date.now()),evidence:'Consumer report only. No independent field confirmation.',locationCheck:'Matches demo connection record',photo}
-      update(3,row,'Consumer demo · Submitted to Customer Support inbox');form.reset();select(row.id);setFilter('All cases');message(`${row.id} submitted to the shared Customer Support inbox. Support registration is pending.`)
+      const saved=await update(3,row,'Consumer demo · Submitted to Customer Support inbox')
+      if(!saved)throw new Error('The backend did not save this complaint. Review the error banner and try again.')
+      form.reset();select(saved.id);setFilter('All cases');message(`${saved.id} saved to the Customer Support queue. Verification is pending.`)
     }catch(err){setError(err instanceof Error?err.message:'Unable to submit this sample request.')}finally{setBusy(false)}
   }
   const follow=async(e:FormEvent<HTMLFormElement>)=>{
@@ -177,8 +179,9 @@ function Complaints({connection,complaints,workspace,selected,select,topic,updat
       if(!text&&!photo&&kind==='Additional information')throw new Error('Add a note or a supporting image.')
       const stamp=`${asDate()} ${asTime()} IST`
       const updateLine=`${stamp} · ${kind}${text?`: ${text}`:''}${photo?' (supporting image attached)':''}`
-      update(3,{...record,consumerFollowup:[record.consumerFollowup,updateLine].filter(Boolean).join('\n'),...(photo?{photo:record.photo||photo,consumerFollowupPhoto:photo}: {})},`Consumer demo · ${kind}${text?`: ${text}`:''}`)
-      form.reset();message(`${kind} added to ${record.id} within this session. The case status has not been changed.`)
+      const saved=await update(3,{...record,consumerFollowup:[record.consumerFollowup,updateLine].filter(Boolean).join('\n'),...(photo?{photo:record.photo||photo,consumerFollowupPhoto:photo}: {})},`Consumer demo · ${kind}${text?`: ${text}`:''}`)
+      if(!saved)throw new Error('The backend did not save this follow-up. Review the error banner and try again.')
+      form.reset();message(`${kind} added to ${record.id}. The case status has not been changed.`)
     }catch(err){setError(err instanceof Error?err.message:'Unable to update the demo case.')}finally{setBusy(false)}
   }
   return <><section className={surface}><h2 className={title}>Track complaints & requests</h2><p className={note}>Cases are scoped to your selected connection. Support registers and routes new requests.</p><div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Case history filter">{['All cases','Active cases','Previous cases'].map(value=><button type="button" className={`${button} aria-pressed:bg-sector-charcoal aria-pressed:text-white`} key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{value}</button>)}</div><div className="mt-3 grid gap-2 sm:grid-cols-2">{shown.map(row=><button type="button" key={row.id} aria-pressed={selected===row.id} onClick={()=>{select(row.id);setError('')}} className="min-h-11 cursor-pointer rounded-xl bg-sector-ivory p-3 text-left text-sm aria-pressed:bg-sector-sky"><strong>{row.id} · {row.category||row.name}</strong><span className="block text-muted">{publicProgress(row,workspace).state} · {dateText(row.date)}</span></button>)}</div>{!shown.length&&<p className={note}>No cases match this filter.</p>}</section>

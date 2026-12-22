@@ -54,7 +54,7 @@ export default function FieldEvidence({row,fault,save,close}:{row:Entry;fault:bo
       }}/></label>
     </div>
     {data.photo&&<div><FieldPhoto key={data.photo} photo={data.photo} label="Synthetic field evidence preview"/><button type="button" className={`${button} mt-2`} onClick={()=>set('photo','')}>Remove photo</button></div>}
-    <p className={fieldNote}>Photos stay in this browser session. GPS capture is disabled in the no-login preview; use a public work-site reference.</p>
+    <p className={fieldNote}>Photos are local previews only and are not uploaded to the backend. GPS capture is disabled; use a public work-site reference.</p>
     {error&&<p role="alert" className="mt-3 rounded-xl bg-sector-orange p-3 text-sm font-bold">{error}</p>}
     <div className="mt-3 flex flex-wrap gap-2"><button type="submit" className={action} disabled={uploading}>{fault?'Submit fault observation':'Submit inspection'}</button><button className={button} type="button" disabled={uploading} onClick={()=>submit('draft')}>Save draft</button></div>
   </form></FieldDialog>

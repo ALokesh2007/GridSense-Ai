@@ -45,7 +45,9 @@ export default function ConnectedCase() {
   useEffect(() => {
     const controller = new AbortController()
     jsonRequest<Session>('/api/auth/me', { signal: controller.signal }).then(value => { if (!controller.signal.aborted) setSession(value) }).catch(() => {}).finally(() => { if (!controller.signal.aborted) setChecking(false) })
-    return () => controller.abort()
+    const refresh = () => { void jsonRequest<Session>('/api/auth/me').then(setSession).catch(() => setSession(null)) }
+    window.addEventListener('gridsense-session-changed', refresh)
+    return () => { controller.abort(); window.removeEventListener('gridsense-session-changed', refresh) }
   }, [])
 
   async function login(event: FormEvent<HTMLFormElement>) {
@@ -55,6 +57,7 @@ export default function ConnectedCase() {
     try {
       await jsonRequest('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
       setSession(await jsonRequest<Session>('/api/auth/me'))
+      window.dispatchEvent(new Event('gridsense-session-changed'))
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Sign-in failed.')
     } finally {

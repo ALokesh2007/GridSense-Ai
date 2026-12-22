@@ -12,7 +12,7 @@ export const supportModules=[
   ['reports','Reports & Analytics','Customer Support Analytics','chart'],
 ] as const
 export type Page=typeof supportModules[number][0]
-export type Write=(index:number,row:Entry,message:string)=>void
+export type Write=(index:number,row:Entry,message:string)=>void | Promise<Entry | undefined>
 export type Navigate=(page:Page,id?:string)=>void
 export type Message={time:number;lang:string;kind:string;text:string;state:'Draft'|'Awaiting approval'}
 export const categories=['Power Cut','Low Voltage','High Voltage','Transformer Fault','Feeder Fault','Meter Problem','Damaged Supply Equipment','Electricity Connection Issue','Billing-Related Query','Other']

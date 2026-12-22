@@ -111,7 +111,7 @@ export default function Management({ index, recordId, workspace, close, go, upda
           <div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold tracking-wide">ADMIN CONTROL CENTRE · SYNTHETIC DEMO</span><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>setDrawer(true)} className={`${button} bg-white xl:hidden`}>Modules</button><button type="button" onClick={close} className={`${button} bg-white`}>Back to dashboard</button></div></div>
           <h1 id="management-heading" tabIndex={-1} className="mt-3 font-display text-[clamp(2rem,5vw,3.35rem)] leading-none tracking-[-.055em]">{item.title}</h1>
           <p className="mt-2 max-w-3xl text-sm font-semibold text-muted sm:text-base">{item.description}</p>
-          <p className="mt-1 text-sm font-bold text-muted">Andhra Pradesh · session only. No live data, real permissions, or published notices.</p>
+          <p className="mt-1 text-sm font-bold text-muted">Andhra Pradesh · authenticated SQLite planning data. No live telemetry or published notices.</p>
         </header>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">{moduleMetrics(index,workspace,filtered).map(([label,value],i)=><div key={label} className={card}><span className={`mb-2 block h-1 w-8 rounded-full ${['bg-sector-blue','bg-sector-green','bg-sector-yellow','bg-sector-orange'][i%4]}`}/><p className="font-display text-3xl leading-none tracking-tight">{value}</p><p className="mt-1 text-sm font-bold text-muted">{label}</p></div>)}</div>
         <ManagementInsights index={index} rows={filtered} workspace={workspace} logs={logs} open={openRecord} update={update}/>
@@ -134,7 +134,7 @@ export default function Management({ index, recordId, workspace, close, go, upda
           <dl className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{[['area','District'],['info',item.detail],['status','Status'],...extra.fields].map(([key,label])=><div key={key} className="min-w-0 rounded-xl bg-[#edf0e8] p-3 text-sm"><dt className="text-muted">{label}</dt><dd className="mt-0.5 break-words font-extrabold">{format(selected[key]||'Not recorded')}</dd></div>)}</dl>
           {!!selected.photo&&<EvidencePhoto key={selected.photo} photo={selected.photo}/>}
           <ProfileExtras index={index} row={selected} workspace={workspace} logs={logs} launch={launch}/>
-          <div className="mt-3 flex flex-wrap gap-2">{index!==7&&index<12&&selected.source!=='2025 workbook'&&<button type="button" className={`${button} bg-sector-blue`} onClick={()=>openEdit(selected)}>Edit / assign record</button>}
+          <div className="mt-3 flex flex-wrap gap-2">{index!==7&&index<12&&selected.source!=='2025 workbook'&&selected.source!=='canonical-complaint'&&<button type="button" className={`${button} bg-sector-blue`} onClick={()=>openEdit(selected)}>Edit / assign record</button>}
             {[3,5,6].includes(index)&&selected.source!=='2025 workbook'&&<button type="button" className={`${button} bg-sector-orange`} onClick={()=>{const asset=index===3?selected.feeder:selected.id;if(!asset)return;update(8,{id:`INS-${Date.now().toString().slice(-7)}`,name:`Review ${asset}`,area:selected.area,info:asset,status:'Pending',asset,category:'Fault Investigation',assigned:selected.assigned,priority:'High',date:new Date().toISOString().slice(0,10)},'Prepared demo inspection request');go(8)}}>Request demo inspection</button>}</div>
         </section>}
       </div>
@@ -160,7 +160,7 @@ function Editor({record,index,item,workspace,error,save,cancel}:{record:Entry;in
   const assets=[...workspace[5],...workspace[6]]
   return <form onSubmit={e=>{e.preventDefault();save({...draft,id:draft.id.trim().toUpperCase(),name:draft.name.trim()})}}>
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 id="record-editor-title" className="font-display text-2xl">{record.id?'Edit demo record':'Add demo record'}</h2><button type="button" className={`${button} bg-[#edf0e8]`} onClick={cancel}>Cancel</button></div>
-    <p className="mb-3 text-sm text-muted">Use synthetic information only. Changes disappear on reload.</p>
+    <p className="mb-3 text-sm text-muted">Use synthetic information only. Draft changes are saved in local SQLite and audited. Operational verification uses dedicated routes.</p>
     <div className="grid gap-2.5 sm:grid-cols-2">
       <label className="text-sm font-bold">Record ID<input className={`${field} mt-1`} autoFocus required maxLength={32} pattern="[A-Za-z0-9-]+" readOnly={!!record.id} value={draft.id} onChange={e=>set('id',e.target.value)}/></label>
       <label className="text-sm font-bold">{index===4?'Masked consumer name':'Record name'}<input className={`${field} mt-1`} required maxLength={110} value={draft.name} onChange={e=>set('name',e.target.value)}/></label>

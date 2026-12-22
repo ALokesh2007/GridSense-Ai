@@ -374,13 +374,27 @@ class OperationsStore:
             village = location.split("·", 1)[0].strip()
             mapping = {"village a": ("T-04", "F-12"), "village b": ("T-03", "F-12"), "village c": ("T-09", "F-08")}
             asset, feeder = mapping.get(village.lower(), (None, None))
-            priority = "High" if payload["type"] in {"Power cut", "Equipment damage"} else "Medium"
+            priority = "High" if payload["type"].casefold() in {"power cut", "equipment damage", "damaged supply equipment"} else "Medium"
             created = now_iso()
-            row = self._complaint(reference, actor["id"], payload["type"], village, mask_pii(location), "Not supplied", asset, feeder, mask_pii(payload["description"]), (payload.get("service_number") or "")[-4:], priority, created)
-            row.update({"masked_name": _masked_name(actor.get("display_name", "consumer")), "synthetic": False, "evidence_refs": [], "field_evidence": "No field evidence supplied.", "source": "consumer-submission"})
+            owner_id = actor["id"] if actor["role"] == "consumer" else "USR-other"
+            row = self._complaint(reference, owner_id, payload["type"], village, mask_pii(location), "Not supplied", asset, feeder, mask_pii(payload["description"]), (payload.get("service_number") or "")[-4:], priority, created)
+            row.update({"masked_name": _masked_name(actor.get("display_name", "consumer")) if actor["role"] == "consumer" else "C•••", "synthetic": False, "evidence_refs": [], "field_evidence": "No field evidence supplied.", "source": "consumer-submission" if actor["role"] == "consumer" else "staff-registration"})
             self.complaints[reference] = row
             self._persist_locked()
         return self.public(row)
+
+    def add_consumer_followup(self, reference: str, actor: dict[str, Any], kind: str, note: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.complaints.get(reference)
+            if not row:
+                return None
+            if row["owner_id"] != actor["id"]:
+                raise PermissionError("Complaint does not belong to this consumer")
+            at = now_iso()
+            row.setdefault("consumer_followups", []).append({"kind": kind, "note": mask_pii(note), "at": at})
+            row["updated_at"] = at
+            self._persist_locked()
+            return self.public(row)
 
     def create_escalation(self, actor: dict[str, Any], complaint: dict[str, Any], draft: str) -> dict[str, Any]:
         with self._lock:

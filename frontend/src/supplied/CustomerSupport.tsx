@@ -40,8 +40,8 @@ export default function CustomerSupport({workspace,logs,update,exit}:{workspace:
     if(i===3&&before&&before.assigned!==row.assigned&&(before.assigned||!before.registeredAt||assignment(before,workspace)?.id!==row.assigned))return
     if(i===3&&row.supportClosed==='1'&&!verified(row))return
     if(i===4&&(!before||!inScope(before)))return
-    update(i,row,`Support demo · ${message}`)
-    setNotice(`${message}. Saved in this session only.`)
+    void Promise.resolve(update(i,row,`Support demo · ${message}`)).then(saved =>
+      setNotice(saved ? `${message}. Saved to the backend for review.` : 'The backend did not save this update. Review the error banner.'))
   }
   const openAlert=(item:Alert)=>{setRead(prev=>[...prev,item.key]);go('tracking',item.id)}
   const nav=<nav aria-label="Customer Support modules" className="space-y-1">{supportModules.map(([key,label,,icon])=><button key={key} type="button" aria-current={page===key?'page':undefined} onClick={()=>key==='register'?register():go(key)} className={`flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-extrabold ${page===key?'bg-sector-charcoal text-white':'hover:bg-sector-ivory'}`}><span className={page===key?'text-sector-sky':''}><Glyph name={icon} size={17}/></span>{label}</button>)}</nav>
@@ -60,11 +60,11 @@ export default function CustomerSupport({workspace,logs,update,exit}:{workspace:
       <aside className={`${surface} sticky top-4 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto p-2.5 xl:block`}><p className="px-2.5 pb-2 pt-1 text-xs font-extrabold uppercase tracking-[.15em] text-muted">Service workspace</p>{nav}<button type="button" onClick={exit} className={`${button} mt-3 w-full justify-between`}>Return to Admin <Glyph name="arrow" size={15}/></button></aside>
       <div className="min-w-0 space-y-3">
         <section className="rounded-[24px] border border-white bg-gradient-to-br from-white via-sector-ivory to-sector-sky p-4 shadow-[0_5px_16px_#34382b0b] sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold uppercase tracking-[.12em]">Andhra Pradesh · Consumer services</span><span className="rounded-full bg-sector-yellow px-3 py-1.5 text-xs font-extrabold">Synthetic demo · no sign-in</span></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold uppercase tracking-[.12em]">Andhra Pradesh · Consumer services</span><span className="rounded-full bg-sector-yellow px-3 py-1.5 text-xs font-extrabold">Authenticated · synthetic data</span></div>
           <h1 ref={h} tabIndex={-1} className="mt-3 font-display text-[clamp(2.1rem,5vw,3.65rem)] leading-[.98] tracking-[-.055em]">{current[2]}</h1>
           <p className="mt-2 max-w-3xl text-sm font-semibold sm:text-base">{page==='overview'?subtitle:'Work with masked sample records within the support team’s assigned service areas.'}</p>
           {page==='overview'&&<Profile/>}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-muted">Browser session only. No portal feed, live permissions, or outgoing messages.</p><button className={action} type="button" onClick={()=>setPanel('assistant')} aria-haspopup="dialog"><Glyph name="search" size={16}/> Customer Support Assistant</button></div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-muted">SQLite planning records and server role checks. No live utility feed or outgoing messages.</p><button className={action} type="button" onClick={()=>setPanel('assistant')} aria-haspopup="dialog"><Glyph name="search" size={16}/> Customer Support Assistant</button></div>
         </section>
         {notice&&<p role="status" className="rounded-xl bg-sector-green p-3 text-sm font-bold">{notice}</p>}
         {page==='overview'&&<Overview complaints={complaints} workspace={workspace} go={go} register={()=>register()}/>}

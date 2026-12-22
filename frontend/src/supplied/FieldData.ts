@@ -16,7 +16,7 @@ export const fieldModules=[
 ] as const
 export type Page=typeof fieldModules[number][0]|'performance'
 export type Go=(page:Page,id?:string)=>void
-export type Write=(index:number,row:Entry,message:string)=>void
+export type Write=(index:number,row:Entry,message:string)=>void | Promise<Entry | undefined>
 const technicianId='TEC-322'
 export const checks=['Visual condition','External equipment condition','Oil leakage observation','Unusual noise observation','Overheating evidence','Physical damage','Connection condition','Available meter readings','Surrounding safety conditions']
 export const checkStates=['Normal','Needs Attention','Fault Observed','Not Applicable']

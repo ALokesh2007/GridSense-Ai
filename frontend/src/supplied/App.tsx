@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import PowerSector from './PowerSector'
 import PowerNetwork from './PowerNetwork'
 import PowerAnalytics from './PowerAnalytics'
 import EnergyFlows from './EnergyFlows'
 import ConnectedCase from './ConnectedCase'
-import Management, { directories, seedWorkspace } from './Management'
+import Management, { directories } from './Management'
 import type { Entry, Log } from './ManagementData'
 
 const ManagerCentre = lazy(() => import('./ManagerCentre'))
@@ -18,6 +18,22 @@ const engineerHash = '#engineer'
 const supportHash = '#support'
 const fieldHash = '#field'
 const consumerHash = '#consumer'
+type Session = { id: string; role: string; masked_name: string }
+type WorkspaceSnapshot = { modules: Entry[][]; versions: Record<string, number>; updated_at: string | null; source: string }
+const emptyWorkspace = () => Array.from({ length: 14 }, () => [] as Entry[])
+const csrfToken = () => decodeURIComponent(document.cookie.split('; ').find(part => part.startsWith('gridsense_csrf='))?.split('=')[1] ?? '')
+async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers)
+  headers.set('Accept', 'application/json')
+  if (options.body) headers.set('Content-Type', 'application/json')
+  if (options.method && options.method !== 'GET' && path !== '/api/auth/login') headers.set('X-CSRF-Token', csrfToken())
+  const response = await fetch(path, { ...options, headers, credentials: 'include' })
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { detail?: string }
+    throw new Error(body.detail || `Backend returned ${response.status}`)
+  }
+  return response.json() as Promise<T>
+}
 
 const paths = {
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></>,
@@ -188,7 +204,7 @@ function DataRows({ rows }: { rows: { label: string; value: string }[] }) {
   </dl>
 }
 
-function DetailDialog({ panel, close, open, readAlerts }: { panel: Panel; close: () => void; open: (p: Panel) => void; readAlerts: () => void }) {
+function DetailDialog({ panel, close, open, readAlerts, session }: { panel: Panel; close: () => void; open: (p: Panel) => void; readAlerts: () => void; session: Session | null }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { const element = dialog.current; element?.showModal(); return () => { element?.close() } }, [])
   const link = (label: string, target: Panel) => <button type="button" onClick={() => open(target)} className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl bg-[#edf0e5] px-4 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">{label}<Icon name="arrow" size={16}/></button>
@@ -208,7 +224,7 @@ function DetailDialog({ panel, close, open, readAlerts }: { panel: Panel; close:
     case 'Capture Performance': content = <DataRows rows={[{label:'Energy efficiency',value:'90%'},...performance.map(item => ({label:item.label,value:`${item.value}${item.unit === '%' ? '' : ' '}${item.unit}`}))]}/>; break
     case 'Reports': content = <><p className="text-sm text-muted">Download a CSV snapshot of the generation, efficiency, and capture metrics shown on this dashboard.</p><button onClick={download} type="button" className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-ink px-4 text-sm font-extrabold text-white"><Icon name="download" size={16}/> Download plant summary</button></>; break
     case 'Notifications': content = <>{systems.filter(system => system.value < 80).map(system => <div key={system.name} className="rounded-xl bg-[#fff0d9] p-4 text-sm"><strong>{system.name}</strong><p className="mt-1">{system.note}</p></div>)}<button type="button" onClick={() => { readAlerts(); close() }} className="flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-xl bg-ink px-4 text-sm font-bold text-white"><Icon name="check" size={16}/> Mark all as read</button></>; break
-    case 'Profile': content = <DataRows rows={[{label:'Name',value:'Maya Collins'},{label:'Role',value:'Operations Manager'},{label:'Site',value:'North Ridge Energy Park'}]}/>; break
+    case 'Profile': content = <DataRows rows={[{label:'Account',value:session?.masked_name || 'Guest'},{label:'Role',value:session?.role || 'Not signed in'},{label:'Data',value:'Local synthetic GridSense demo'}]}/>; break
   }
   return <dialog ref={dialog} onCancel={close} onClick={event => { if (event.target === event.currentTarget) close() }} aria-labelledby="panel-title" className="fixed inset-0 m-auto max-h-[calc(100dvh-32px)] w-[min(480px,calc(100%-32px))] overflow-y-auto rounded-[24px] border border-white bg-[#fbfbf7] p-0 text-ink shadow-2xl backdrop:bg-[#252a24]/45">
     <div className="p-5 sm:p-6">
@@ -227,7 +243,13 @@ export default function App() {
   const [panel, setPanel] = useState<Panel | null>(null)
   const [navPage, setNavPage] = useState(0)
   const [directory, setDirectory] = useState<number | null>(null)
-  const [workspace, setWorkspace] = useState(seedWorkspace)
+  const [workspace, setWorkspace] = useState<Entry[][]>(emptyWorkspace)
+  const [session, setSession] = useState<Session | null>(null)
+  const [workspaceLoading, setWorkspaceLoading] = useState(true)
+  const [workspaceError, setWorkspaceError] = useState('')
+  const [loginName, setLoginName] = useState('manager')
+  const [loginPassword, setLoginPassword] = useState('')
+  const versions = useRef<Record<string, number>>({})
   const [activity, setActivity] = useState<Log[]>([])
   const [recordId, setRecordId] = useState<string | null>(null)
   const home = useRef<HTMLButtonElement>(null)
@@ -242,6 +264,27 @@ export default function App() {
     const sync = () => { setManager(window.location.hash === managerHash); setEngineer(window.location.hash === engineerHash); setSupport(window.location.hash === supportHash); setField(window.location.hash === fieldHash); setConsumer(window.location.hash === consumerHash) }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
+  }, [])
+  const refreshWorkspace = async () => {
+    setWorkspaceLoading(true)
+    try {
+      const user = await apiJson<Session>('/api/auth/me')
+      const snapshot = await apiJson<WorkspaceSnapshot>('/api/workspace')
+      setSession(user)
+      setWorkspace(snapshot.modules)
+      versions.current = snapshot.versions
+      setWorkspaceError('')
+    } catch (error) {
+      setSession(null)
+      setWorkspace(emptyWorkspace())
+      versions.current = {}
+      if (error instanceof Error && !/401|Authenticated server session/.test(error.message)) setWorkspaceError(error.message)
+    } finally { setWorkspaceLoading(false) }
+  }
+  useEffect(() => {
+    void refreshWorkspace()
+    window.addEventListener('gridsense-session-changed', refreshWorkspace)
+    return () => window.removeEventListener('gridsense-session-changed', refreshWorkspace)
   }, [])
   const enterManager = () => { setProfileOpen(false); setPanel(null); setManager(true); window.location.hash = managerHash }
   const enterEngineer = () => { setProfileOpen(false); setPanel(null); setEngineer(true); window.location.hash = engineerHash }
@@ -273,16 +316,59 @@ export default function App() {
     if (directory !== null) setNavPage(Math.floor(directory / 5))
     setDirectory(null)
   }
-  const goDirectory = (index: number, id?: string) => { setPanel(null); setNavPage(Math.floor(index / 5)); setRecordId(id ?? null); setDirectory(index) }
-  const updateRecord = (index:number, record:Entry, message:string) => {
-    setWorkspace(current=>current.map((rows,i)=>i!==index?rows:rows.some(row=>row.id===record.id)?rows.map(row=>row.id===record.id?record:row):[record,...rows]))
-    setActivity(current=>[{id:record.id,index,message,time:Date.now()},...current])
+  const goDirectory = (index: number, id?: string) => {
+    if (session?.role !== 'admin') { setWorkspaceError('Sign in as an administrator to open management modules.'); return }
+    setPanel(null); setNavPage(Math.floor(index / 5)); setRecordId(id ?? null); setDirectory(index)
+  }
+  const updateRecord = async (index:number, record:Entry, message:string): Promise<Entry | undefined> => {
+    const key = `${index}:${record.id}`
+    const prior = versions.current[key]
+    try {
+      if (index === 3 && !prior && !record.id.startsWith('C-')) {
+        if (record.photo || record.consumerFollowupPhoto) throw new Error('Photo evidence is not connected to the complaint API. Submit the text without an attachment.')
+        const created = await apiJson<{id:string}>('/api/complaints', { method: 'POST', body: JSON.stringify({ type: record.category || record.name, location: `${record.village} · ${record.street}`, description: record.description || record.info, service_number: record.service?.replace(/\D/g, '') || null }) })
+        await refreshWorkspace()
+        return { ...record, id: created.id, source: 'canonical-complaint' }
+      }
+      if (session?.role === 'consumer' && index === 3 && record.id.startsWith('C-')) {
+        if (record.photo || record.consumerFollowupPhoto) throw new Error('Photo evidence is not connected to the complaint API. Submit the text without an attachment.')
+        const follow = message.includes('Additional information') ? 'Additional information' : message.includes('Service feedback') ? 'Service feedback' : message.includes('Request reopening') ? 'Request reopening' : 'Request an update'
+        await apiJson(`/api/complaints/${encodeURIComponent(record.id)}/followups`, { method: 'POST', body: JSON.stringify({ kind: follow, note: (record.consumerFollowup || '').split('\n').at(-1)?.slice(0, 600) || '' }) })
+        await refreshWorkspace()
+        return record
+      }
+      const saved = await apiJson<{record:Entry;version:number}>(`/api/workspace/records/${index}/${encodeURIComponent(record.id)}`, {
+        method: 'PUT', headers: prior ? { 'If-Match': String(prior) } : { 'If-None-Match': '*' },
+        body: JSON.stringify({ record }),
+      })
+      versions.current[key] = saved.version
+      setWorkspace(current=>current.map((rows,i)=>i!==index?rows:rows.some(row=>row.id===record.id)?rows.map(row=>row.id===record.id?saved.record:row):[saved.record,...rows]))
+      setActivity(current=>[{id:record.id,index,message,time:Date.now()},...current])
+      setWorkspaceError('')
+      return saved.record
+    } catch (error) {
+      await refreshWorkspace()
+      setWorkspaceError(error instanceof Error ? error.message : 'Save failed')
+      return undefined
+    }
+  }
+  const requestedRole = manager ? 'manager' : engineer ? 'engineer' : support ? 'support' : field ? 'technician' : consumer ? 'consumer' : null
+  const roleAllowed = !requestedRole || session?.role === 'admin' || session?.role === requestedRole || (session?.role === 'manager' && requestedRole === 'engineer')
+  const roleReady = requestedRole && session && roleAllowed && !workspaceLoading
+  const signIn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    try {
+      await apiJson('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: loginName, password: loginPassword }) })
+      setLoginPassword('')
+      await refreshWorkspace()
+      window.dispatchEvent(new Event('gridsense-session-changed'))
+    } catch (error) { setWorkspaceError(error instanceof Error ? error.message : 'Sign-in failed') }
   }
   useEffect(() => {
     if (directory === null) return
     if (!recordId) document.getElementById('management-heading')?.focus()
   }, [directory])
-  return <><main hidden={manager||engineer||support||field||consumer} className="mx-auto max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
+  return <>{workspaceError && <div role="alert" className="fixed left-4 right-4 top-3 z-[100] mx-auto max-w-xl rounded-xl bg-[#fff0df] p-4 text-sm font-bold text-[#70440f] shadow-xl">{workspaceError}<button type="button" className="ml-3 underline" onClick={()=>setWorkspaceError('')}>Dismiss</button></div>}{requestedRole && !workspaceLoading && (!session || !roleAllowed) && <div className="mx-auto mt-12 max-w-md rounded-2xl bg-white p-6 shadow-lg"><h1 className="font-display text-3xl">Server sign-in required</h1><p className="mt-2 text-sm">The {requestedRole} workspace opens only for an authorised account. Data is loaded from the local SQLite backend.</p>{!session ? <form onSubmit={signIn} className="mt-4 grid gap-3"><label className="grid gap-1 text-sm font-bold">Username<input className="rounded-lg border p-3" value={loginName} onChange={event=>setLoginName(event.target.value)} required /></label><label className="grid gap-1 text-sm font-bold">Password<input type="password" className="rounded-lg border p-3" value={loginPassword} onChange={event=>setLoginPassword(event.target.value)} required /></label><button className="rounded-lg bg-sector-charcoal p-3 font-bold text-white">Sign in</button></form> : <p className="mt-4 text-sm font-bold">Signed in as {session.role}; this page requires {requestedRole} access.</p>}<button type="button" className="mt-4 text-sm font-bold underline" onClick={leaveManager}>Return to overview</button></div>}<main hidden={!!requestedRole} className="mx-auto max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
     <div className="overflow-hidden rounded-[28px] border border-white bg-[#f5f5ef] shadow-[0_18px_65px_#32362923]">
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-[#f6f6f1] px-3 py-2 sm:px-5 min-[1100px]:min-h-[68px]">
         <button ref={home} type="button" onClick={() => { setPanel(null); setDirectory(null); setNavPage(0) }} aria-label="Kinetiq overview" className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-0.5">
@@ -317,11 +403,11 @@ export default function App() {
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button type="button" aria-label={unread ? 'Notifications, 2 unread' : 'Notifications'} aria-haspopup="dialog" onClick={() => setPanel('Notifications')} className={`${iconButton} relative bg-white`}><Icon name="bell" size={19}/>{unread && <span className="absolute top-[9px] right-[10px] size-2 rounded-full border border-white bg-[#c97432]"/>}</button>
           <div ref={profile} className="relative" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setProfileOpen(false) }}>
-            <button ref={profileButton} type="button" aria-label="Maya Collins profile" aria-expanded={profileOpen} aria-controls="profile-dropdown" onClick={() => setProfileOpen(!profileOpen)} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-white p-1 pr-2 text-left hover:bg-[#e9ece3] sm:pr-3">
-              <Avatar/><span className="hidden leading-tight sm:block"><strong className="block text-sm font-extrabold">Maya Collins</strong><span className="block text-sm text-muted">Operations Manager</span></span><Icon name="chevron" size={14}/>
+            <button ref={profileButton} type="button" aria-label={`${session?.masked_name || 'Guest'} profile`} aria-expanded={profileOpen} aria-controls="profile-dropdown" onClick={() => setProfileOpen(!profileOpen)} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-white p-1 pr-2 text-left hover:bg-[#e9ece3] sm:pr-3">
+              <Avatar/><span className="hidden leading-tight sm:block"><strong className="block text-sm font-extrabold">{session?.masked_name || 'Guest'}</strong><span className="block text-sm text-muted">{session?.role || 'Sign in required'}</span></span><Icon name="chevron" size={14}/>
             </button>
             <div id="profile-dropdown" hidden={!profileOpen} className="absolute top-full right-0 mt-2 w-60 rounded-2xl border border-white bg-[#fafaf5] p-3 shadow-xl">
-              <div className="px-2 pt-1 pb-2 text-sm"><strong className="block">Maya Collins</strong><span className="text-muted">Operations Manager</span></div>
+              <div className="px-2 pt-1 pb-2 text-sm"><strong className="block">{session?.masked_name || 'Guest'}</strong><span className="text-muted">{session?.role || 'Sign in required'}</span></div>
               <button type="button" onClick={() => { setProfileOpen(false); profileButton.current?.focus(); setPanel('Profile') }} className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl bg-[#edf0e5] px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">View profile <Icon name="arrow" size={15}/></button>
               <button type="button" onClick={enterManager} className="mt-1 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">Manager Control Centre <Icon name="arrow" size={15}/></button>
               <button type="button" onClick={enterEngineer} className="mt-1 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">Engineer Control Centre <Icon name="arrow" size={15}/></button>
@@ -380,6 +466,6 @@ export default function App() {
     <EnergyFlows/>
     </div>
     <footer className="flex flex-wrap items-center justify-between gap-2 px-1 pt-3 text-xs font-bold text-muted"><span>Kinetiq <span aria-hidden="true">·</span> Operations workspace</span><span>Demonstration data <span aria-hidden="true">·</span> Local forecast dates</span></footer>
-    {panel && <DetailDialog panel={panel} close={() => setPanel(null)} open={setPanel} readAlerts={() => setUnread(false)}/>}
-  </main>{manager&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Manager Control Centre…</p>}><ManagerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{engineer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Engineer Control Centre…</p>}><EngineerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{support&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Customer Support Centre…</p>}><CustomerSupport workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{field&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Field Operations Centre…</p>}><FieldCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{consumer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Consumer Portal…</p>}><ConsumerPortal workspace={workspace} update={updateRecord} exit={leaveManager}/></Suspense>}</>
+    {panel && <DetailDialog panel={panel} close={() => setPanel(null)} open={setPanel} readAlerts={() => setUnread(false)} session={session}/>}
+  </main>{roleReady&&manager&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Manager Control Centre…</p>}><ManagerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&engineer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Engineer Control Centre…</p>}><EngineerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&support&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Customer Support Centre…</p>}><CustomerSupport workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&field&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Field Operations Centre…</p>}><FieldCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&consumer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Consumer Portal…</p>}><ConsumerPortal workspace={workspace} update={updateRecord} exit={leaveManager}/></Suspense>}</>
 }
