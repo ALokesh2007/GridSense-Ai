@@ -242,10 +242,13 @@ export default function App() {
   const [menu, setMenu] = useState(false)
   const [sessionError, setSessionError] = useState('')
   useEffect(() => {
-    const expire = () => { setProfile(null); setMode('login'); setPage('overview') }
+    const expire = () => {
+      if (mode !== 'connected') return
+      setProfile(null); setMode('login'); setPage('overview')
+    }
     window.addEventListener('gridsense-session-expired', expire)
     return () => window.removeEventListener('gridsense-session-expired', expire)
-  }, [])
+  }, [mode])
   useEffect(() => {
     if (!menu) return
     const close = (e) => {

@@ -49,3 +49,5 @@ a document to trigger a new database-backed case generation without reloading.
 The same panel appears in the connected case center. Full API, data-flow diagram,
 recovery behaviour and deployment boundaries are in
 [the live workflow notes](../docs/agent-notes/live-agent-caseflow.md).
+
+The remaining PS03 role modules are preserved at `/legacy.html`; the main `/` and `/connected.html` entries continue to use the supplied TSX application. Legacy management modules include optional `/api/operations/*` integrations. The current backend implements the workspace and service-desk contracts instead; unavailable legacy operations show an API error and do not report a successful write. See [the preserved PS03 branch notes](../docs/agent-notes/frontend-ps03-completion.md).
