@@ -23,7 +23,7 @@ flowchart LR
 4. Sign in as `technician` and record an observation on assigned task INS-F12. Sign in as `manager` and open **Field operations** to show ranked inspection jobs, skill- and location-matched available crew candidates, and the draft-only status. Open **Review queue** for the support escalation. Ask the **AI evidence assistant** about `F-12 forecast complaints and field evidence` to show both specialists, citations, the T-09/T-04 contradiction and staff review.
 5. If time allows, sign in as `consumer` to submit a complaint and view only that account's history, then as `admin` to show masked users, permissions and audit events.
 
-The local frontend is `http://127.0.0.1:5173/`; backend is `http://127.0.0.1:8002/`. Start from the root with `./start-backend.ps1`, then from `frontend` with `npm run dev`. See `ai-rag-agents.md` for dependencies, optional Gemini setup and API examples.
+The supplied visual frontend is `http://127.0.0.1:5173/`, with an authenticated **F-12 evidence desk** below the plant overview. The full role-based GridSense workspace for steps 1–5 is `http://127.0.0.1:5173/connected.html`; backend is `http://127.0.0.1:8002/`. Start from the root with `./start-backend.ps1`, then from `frontend` with `npm run dev`. The supplied plant and preview-role records remain illustrative; use the evidence desk or connected workspace for backend results. See `ai-rag-agents.md` for dependencies, optional Gemini setup and API examples.
 
 ## Evidence and limits to explain
 

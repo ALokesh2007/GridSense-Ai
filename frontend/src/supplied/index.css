@@ -1,0 +1,77 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Outfit:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&family=Noto+Sans+Telugu:wght@400;700&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Manrope', sans-serif;
+  --font-display: 'Outfit', sans-serif;
+  --color-ink: #20231e;
+  --color-muted: #555c52;
+  --color-sector-ivory: #f7f5ef;
+  --color-sector-sky: #b9dceb;
+  --color-sector-blue: #77b6cf;
+  --color-sector-yellow: #f5d36b;
+  --color-sector-orange: #f2a65a;
+  --color-sector-charcoal: #27313b;
+  --color-sector-green: #91b9a0;
+}
+
+@keyframes sector-reveal {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes network-flow {
+  to { stroke-dashoffset: -64; }
+}
+
+@keyframes analytics-slide {
+  from { opacity: 0; transform: translateX(var(--slide-offset, 18px)); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes energy-ribbon {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes energy-node {
+  from { opacity: 0; transform: translateX(-5px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: #eeeee7;
+    color: var(--color-ink);
+  }
+
+  :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@media (min-width: 1100px) {
+  .supplied-site-view {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+  }
+}
