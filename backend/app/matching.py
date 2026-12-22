@@ -11,7 +11,18 @@ from sklearn.metrics.pairwise import cosine_similarity
 from .rag.embeddings import _embedding_model, _document_vectors
 
 
-def semantic_scores(query: str, texts: list[str]) -> tuple[list[float], str]:
+def _complaint_texts(records):
+    return tuple(record.get("text", "") for record in records)
+
+
+def warm_complaint_vectors(model, records) -> int:
+    texts = _complaint_texts(records)
+    if texts:
+        _document_vectors(model, texts)
+    return len(texts)
+
+
+def semantic_scores(query: str, texts: list[str] | tuple[str, ...]) -> tuple[list[float], str]:
     if not texts:
         return [], "none"
     model = _embedding_model()
@@ -64,7 +75,7 @@ def canonical_tokens(text: str) -> set[str]:
 def complaint_matches(query: str, records: Iterable[dict], limit: int = 5, query_location: str | None = None, query_asset_id: str | None = None) -> list[dict]:
     records = list(records)
     q = canonical_tokens(query)
-    similarities, method = semantic_scores(query, [r.get("text", "") for r in records])
+    similarities, method = semantic_scores(query, _complaint_texts(records))
     out = []
     for record, semantic in zip(records, similarities):
         r = canonical_tokens(record.get("text", ""))

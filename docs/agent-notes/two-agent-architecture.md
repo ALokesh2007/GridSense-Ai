@@ -51,6 +51,8 @@ The demo runs without API keys by default. For an optional plain-language draft 
 
 Set `GRID_SENSE_LLM_FALLBACKS=groq,openrouter` to try those providers in order after Gemini. Configure the distinct `GROQ_API_KEY` and `OPENROUTER_API_KEY` values in the same `.env`. A provider with a missing key is skipped. The default models are `openai/gpt-oss-20b` on Groq and `openrouter/free` on OpenRouter. The TSX desk names the provider that supplied the explanation. Local findings are still available if all cloud providers fail.
 
+Demo startup loads the local model, fills Qdrant with the broad complaint and F-12 evidence, and precomputes the current complaint vectors. The server accepts requests after this finishes. `GET /health` reports the warmed record count and vector index size. A new complaint can reuse the vectors for earlier reports. Set `GRID_SENSE_DEMO_WARMUP=0` for development runs where faster startup matters more than first-request latency.
+
 Example questions for the control room:
 
 - Predict the next 24-hour demand and weather for feeder F-12.

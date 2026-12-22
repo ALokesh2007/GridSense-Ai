@@ -1,9 +1,15 @@
 """Local multilingual embedding model and bounded document vector cache."""
+from collections import OrderedDict
 from functools import lru_cache
 import os
 from pathlib import Path
+from threading import RLock
 
 import numpy as np
+
+_MAX_CACHED_DOCUMENTS = 4096
+_vectors = OrderedDict()
+_vectors_lock = RLock()
 
 
 @lru_cache(maxsize=1)
@@ -27,7 +33,24 @@ def _embedding_model():
         return None
 
 
-@lru_cache(maxsize=8)
 def _document_vectors(model, texts: tuple[str, ...]):
-    encoder = getattr(model, 'encode_document', model.encode)
-    return np.asarray(encoder(list(texts), normalize_embeddings=True))
+    """Reuse each passage independently so one new complaint does not re-encode the corpus."""
+    unique_texts = dict.fromkeys(texts)
+    with _vectors_lock:
+        found = {}
+        missing = []
+        for text in unique_texts:
+            key = (model, text)
+            if key in _vectors:
+                found[text] = _vectors[key]
+                _vectors.move_to_end(key)
+            else:
+                missing.append(text)
+        if missing:
+            encoder = getattr(model, 'encode_document', model.encode)
+            batch = np.asarray(encoder(missing, normalize_embeddings=True))
+            for text, vector in zip(missing, batch, strict=True):
+                found[text] = _vectors[model, text] = vector.copy()
+            while len(_vectors) > _MAX_CACHED_DOCUMENTS:
+                _vectors.popitem(last=False)
+    return np.asarray([found[text] for text in texts])

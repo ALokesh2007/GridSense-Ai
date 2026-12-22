@@ -3,6 +3,7 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 import hmac
+import logging
 import os
 import secrets
 import uuid
@@ -19,6 +20,9 @@ from .rag.retriever import DocumentStore
 from .agents.agent_tools import RestrictedToolRegistry
 from .workspace import WorkspaceError, WorkspaceStore
 from .orchestration.workflow import CaseWorkflow
+from .rag.embeddings import _embedding_model
+
+logger = logging.getLogger(__name__)
 
 
 class LiveCaseCreate(BaseModel):
@@ -124,21 +128,25 @@ def create_app() -> FastAPI:
             return workbook_data.evidence(query, role)
         return evidence_chunks(query, role, data_service)
     store.evidence_provider = central_evidence
-    if os.getenv('GRID_SENSE_EMBEDDING_REQUIRED') == '1':
-        from .matching import _embedding_model
-        if _embedding_model() is None:
-            raise RuntimeError('Local embedding model is required but unavailable')
     engine = RAGEngine(store, RestrictedToolRegistry(data_service=data_service, workbook=workbook_data))
     workflow = CaseWorkflow(engine, operations, workspace, store)
 
     @asynccontextmanager
     async def lifespan(app):
+        if os.getenv('GRID_SENSE_DEMO_WARMUP', '1') == '1':
+            logger.info('Warming local RAG and complaint embeddings before startup completes')
+            app.state.rag_warmup = await run_in_threadpool(engine.warm_demo)
+            logger.info('Local RAG startup warmup: %s', app.state.rag_warmup)
+        if os.getenv('GRID_SENSE_EMBEDDING_REQUIRED') == '1':
+            if await run_in_threadpool(_embedding_model) is None:
+                raise RuntimeError('Local embedding model is required but unavailable')
         workflow.start()
         yield
         await run_in_threadpool(workflow.close)
 
     app = FastAPI(title="GridSense AI Assistant", version="0.2.0", lifespan=lifespan)
     app.state.workflow = workflow
+    app.state.rag_warmup = {'status': 'disabled' if os.getenv('GRID_SENSE_DEMO_WARMUP', '1') != '1' else 'pending'}
     app.state.store, app.state.rag_engine = store, engine
     app.state.auth, app.state.operations = auth, operations
     app.state.workspace = workspace
@@ -222,7 +230,7 @@ def create_app() -> FastAPI:
             raise HTTPException(422, str(exc)) from exc
 
     @app.get("/health")
-    def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "embedding_model": os.getenv('GRID_SENSE_EMBEDDING_MODEL') or None, "central_rag": "hybrid policy and structured evidence", "orchestration": "LangGraph", "vector_store": "Qdrant local", "specialist_agents": ["demand_network", "consumer_field"], "data_service": type(getattr(data_service, "data", data_service)).__name__, "evidence_adapter": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session", "deployment_ready": False, "deployment_scope": "synthetic single-host demonstration"}
+    def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "embedding_model": os.getenv('GRID_SENSE_EMBEDDING_MODEL') or None, "rag_warmup": app.state.rag_warmup, "central_rag": "hybrid policy and structured evidence", "orchestration": "LangGraph", "vector_store": "Qdrant local", "specialist_agents": ["demand_network", "consumer_field"], "data_service": type(getattr(data_service, "data", data_service)).__name__, "evidence_adapter": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session", "deployment_ready": False, "deployment_scope": "synthetic single-host demonstration"}
 
     @app.post("/api/auth/login")
     def login(payload: LoginRequest, response: Response, http_request: Request):

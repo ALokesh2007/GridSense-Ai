@@ -1,14 +1,17 @@
 """The central entry point for classification, retrieval, and specialist work."""
 from dataclasses import asdict
+from time import monotonic
 
 from ..agents.agent_tools import RestrictedToolRegistry
 from ..agents.consumer_field import ConsumerFieldAgent
 from ..agents.demand_risk import DemandNetworkAgent
 from ..caseflow import REQUIRED_POLICIES, build_case_brief
+from ..matching import warm_complaint_vectors
 from ..orchestration.workflow import build_graph
 from ..provider import OptionalProvider, explanation_facts
 from ..safety import mask_pii, safety_review
 from .classifier import classify
+from .embeddings import _embedding_model
 from .retriever import DocumentStore
 
 class RAGEngine:
@@ -27,6 +30,23 @@ class RAGEngine:
         if required_policies:
             return self.store.case_policies(question, required_policies, role=role)
         return self.store.search(question, top_k=top_k, role=role)
+
+    def warm_demo(self) -> dict:
+        """Prepare the broad complaint and the F-12 evidence used by the TSX demo."""
+        started = monotonic()
+        model = _embedding_model()
+        if model is None:
+            return {'status': 'skipped', 'reason': 'No local embedding model is configured.'}
+        broad = self.retrieve('Why are consumers in these two villages reporting low voltage?', 'planner')
+        self.retrieve('F-12 forecast, low voltage complaints, field note and maintenance', 'planner')
+        complaints = warm_complaint_vectors(model, self.tools.data.complaints())
+        return {
+            'status': 'ready',
+            'embedding': broad['embedding'],
+            'qdrant_points': len(self.store.vectors.indexed),
+            'complaint_records': complaints,
+            'seconds': round(monotonic() - started, 2),
+        }
 
     def _retrieve(self, state):
         question, role, emit = state['question'], state['role'], state['emit']

@@ -39,3 +39,54 @@ def test_case_policy_keeps_relevant_upload_untrusted_and_flags_injection():
     assert uploads and all(not item['trusted'] for item in uploads)
     assert result['prompt_injection_sources']
     assert result['review_required']
+
+
+def test_startup_warms_qdrant_and_first_consumer_request_reuses_document_vectors(monkeypatch):
+    from importlib import import_module
+
+    import numpy as np
+    from fastapi.testclient import TestClient
+
+    main = import_module('backend.app.main')
+    matching = import_module('backend.app.matching')
+    rag_engine = import_module('backend.app.rag.rag_engine')
+    retriever = import_module('backend.app.rag.retriever')
+    monkeypatch.setenv('GRID_SENSE_DATA_SERVICE', 'sqlite')
+    monkeypatch.setenv('GRID_SENSE_EMBEDDING_MODEL', 'test-local')
+    monkeypatch.setenv('GRID_SENSE_EMBEDDING_REQUIRED', '1')
+    monkeypatch.setenv('GRID_SENSE_DEMO_WARMUP', '1')
+    monkeypatch.setenv('GRID_SENSE_LLM_PROVIDER', 'none')
+    for key in ('OPERATIONS_DB', 'SESSION_DB', 'WORKSPACE_DB', 'WORKFLOW_DB', 'RAG_DB', 'WORKBOOK_DB'):
+        monkeypatch.setenv(f'GRID_SENSE_{key}', '')
+
+    class LocalModel:
+        def __init__(self):
+            self.documents = []
+
+        def encode_query(self, texts, **kwargs):
+            return np.tile([1.0, 0.0], (len(texts), 1))
+
+        def encode_document(self, texts, **kwargs):
+            self.documents.extend(texts)
+            return self.encode_query(texts, **kwargs)
+
+        encode = encode_query
+
+    model = LocalModel()
+    for module in (main, matching, rag_engine, retriever):
+        monkeypatch.setattr(module, '_embedding_model', lambda: model)
+
+    with TestClient(main.create_app()) as client:
+        warmup = client.get('/health').json()['rag_warmup']
+        assert warmup['status'] == 'ready'
+        assert warmup['qdrant_points'] > 0 and warmup['complaint_records'] > 0
+        assert client.post('/api/auth/login', json={'username': 'manager', 'password': 'grid-sense-local'}).status_code == 200
+        client.headers['X-CSRF-Token'] = client.cookies['gridsense_csrf']
+        warmed = len(model.documents)
+        result = client.post('/api/chat', json={'question': 'Why are consumers in these two villages reporting low voltage?'})
+        assert result.status_code == 200
+        assert result.json()['route'] == ['consumer_field']
+        assert len(model.documents) == warmed
+
+        matching.warm_complaint_vectors(model, [{'text': 'New complaint text'}, {'text': 'New complaint text'}])
+        assert model.documents[warmed:] == ['New complaint text']

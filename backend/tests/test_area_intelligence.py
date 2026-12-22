@@ -75,7 +75,8 @@ def test_optional_local_embedding_scores_are_used(monkeypatch):
     class LocalModel:
         def encode(self, texts, normalize_embeddings=True):
             assert normalize_embeddings
-            return np.array([[1.0, 0.0], [0.9, 0.1], [0.0, 1.0]])
+            vectors = {'low voltage': [1.0, 0.0], 'వోల్టేజ్ తక్కువ': [0.9, 0.1], 'meter billing': [0.0, 1.0]}
+            return np.array([vectors[text] for text in texts])
     monkeypatch.setattr(matching, '_embedding_model', lambda: LocalModel())
     scores, method = matching.semantic_scores('low voltage', ['వోల్టేజ్ తక్కువ', 'meter billing'])
     assert method == 'local multilingual sentence embeddings'
