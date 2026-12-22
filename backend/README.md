@@ -1,13 +1,16 @@
 # GridSense AI assistant backend
 
-Run locally without a provider key:
+Run locally without a provider key, with multilingual embeddings enabled:
 
 ```powershell
-python -m pip install -r requirements.txt
-uvicorn backend.app.main:app --reload
+python -m pip install -r requirements-embeddings.txt
+Copy-Item .env.example .env
+./start-backend.ps1
 ```
 
-The deterministic local mode is the default. `POST /api/chat` routes only when
+The deterministic local answer mode is the default. The central RAG uses the
+configured local multilingual model and structured, area-scoped synthetic
+network evidence. See `docs/agent-notes/central-rag.md`. `POST /api/chat` routes only when
 keywords require it; `POST /api/retrieval/search` returns source identity,
 version, date and page/row citations; `POST /api/documents/upload` accepts PDF,
 DOCX, TXT, CSV and XLSX up to 10 MB. Other types are rejected. Uploaded text is

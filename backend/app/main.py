@@ -117,6 +117,12 @@ def create_app() -> FastAPI:
         from .operational_data import OperationalEvidence
         data_service = OperationalEvidence(data_service, operations, workspace)
         coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
+    from .central_evidence import evidence_chunks
+    store.evidence_provider = lambda query, role: evidence_chunks(query, role, data_service)
+    if os.getenv('GRID_SENSE_EMBEDDING_REQUIRED') == '1':
+        from .matching import _embedding_model
+        if _embedding_model() is None:
+            raise RuntimeError('Local embedding model is required but unavailable')
     workflow = CaseWorkflow(coordinator, operations, workspace, store)
 
     @asynccontextmanager
@@ -177,7 +183,7 @@ def create_app() -> FastAPI:
         return authorized(request, "admin", "manager", "engineer")
 
     @app.get("/health")
-    def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "data_service": type(getattr(data_service, "data", data_service)).__name__, "evidence_adapter": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session"}
+    def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "embedding_model": os.getenv('GRID_SENSE_EMBEDDING_MODEL') or None, "central_rag": "hybrid policy and structured evidence", "data_service": type(getattr(data_service, "data", data_service)).__name__, "evidence_adapter": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session", "deployment_ready": False, "deployment_scope": "synthetic single-host demonstration"}
 
     @app.post("/api/auth/login")
     def login(payload: LoginRequest, response: Response, http_request: Request):
@@ -535,8 +541,8 @@ def create_app() -> FastAPI:
 
     @app.post("/api/retrieval/search")
     def search(request: SearchRequest, http_request: Request):
-        authorized(http_request, "admin", "manager", "engineer", "support")
-        return store.search(request.query, request.top_k)
+        user = authorized(http_request, "admin", "manager", "engineer", "support")
+        return store.search(request.query, request.top_k, role_to_ai(user['role']))
 
     @app.post("/api/documents/upload")
     async def upload(http_request: Request, file: UploadFile = File(...)):

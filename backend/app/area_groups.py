@@ -13,7 +13,7 @@ def _time(value):
         return None
 
 
-def group_by_area(records: list[dict], window_hours: int = 72) -> dict:
+def group_by_area(records: list[dict], window_hours: int = 72, include_similarity: bool = True) -> dict:
     buckets = defaultdict(list)
     unresolved = []
     for record in records:
@@ -39,7 +39,7 @@ def group_by_area(records: list[dict], window_hours: int = 72) -> dict:
                 windows.append((moment, [row]))
         for start, members in windows:
             texts = [row.get("text", "") for row in members]
-            scores, method = semantic_scores(texts[0], texts[1:]) if len(texts) > 1 else ([], "single report")
+            scores, method = semantic_scores(texts[0], texts[1:]) if include_similarity and len(texts) > 1 else ([], "mapping and time only" if not include_similarity else "single report")
             groups.append({"feeder_id": feeder, "asset_id": asset, "district": members[0].get('district'), "area": members[0].get("location"),
                            "issue": issue, "first_reported_at": start.isoformat() if start else None,
                            "report_count": len(members), "unique_report_estimate": len(members) - sum(bool(row.get("duplicate_of")) for row in members),

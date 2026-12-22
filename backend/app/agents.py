@@ -138,7 +138,7 @@ class CoordinatorAgent:
         wants_demand = role in {'admin','planner','operator'} and any(w in q for w in ("load", "capacity", "forecast", "feeder", "transformer", "demand", "overload", "f-12", "affected", "hospital", "critical"))
         wants_field = role in {'admin','planner','staff','field_coordinator'} and any(w in q for w in ("complaint", "voltage", "location", "village", "field", "market", "outage", "interruption", "repair", "duplicate", "telugu", "కరెంట్", "karent"))
         emit('rag.requested', 'coordinator', 'central_rag', {'query': masked})
-        retrieval = self.store.case_policies(masked, REQUIRED_POLICIES) if wants_demand and wants_field else self.store.search(masked)
+        retrieval = self.store.case_policies(masked, REQUIRED_POLICIES, role=role) if wants_demand and wants_field else self.store.search(masked, role=role)
         emit('rag.retrieved', 'central_rag', 'coordinator', {'citations': retrieval['results'], 'review_required': retrieval['review_required']})
         agents: list[AgentResult] = []
         handoff_trace = []
