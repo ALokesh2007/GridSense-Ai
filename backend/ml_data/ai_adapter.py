@@ -41,6 +41,18 @@ class MLDataAdapter:
                               "peak_at":p["timestamp"],"synthetic":True},
                 "verified_at":self._as_of(),"simulated":True}
 
+    def model_evaluation(self, asset_id="F-12"):
+        evaluation = self.analytics.fitted(asset_id)[4]
+        return {"calculation": {"asset_id": asset_id, "model": "Ridge regression",
+                                "model_mae_kva": evaluation['model']['mae_kva'],
+                                "baseline_mae_kva": evaluation['baseline']['mae_kva'],
+                                "holdout_start": evaluation['holdout_start'],
+                                "holdout_end": evaluation['holdout_end'],
+                                "empirical_holdout_coverage": evaluation['empirical_holdout_coverage'],
+                                "uncertainty_half_width_kva": evaluation['uncertainty_half_width_kva'],
+                                "source": f"{VERSION}:model-evaluation:{asset_id}"},
+                "simulated": True, "limitations": "Time-ordered synthetic holdout; not validated on live utility demand."}
+
     def complaints(self):
         return [dict(complaint_id=e["event_id"],text=e["text"],language=e["language"],
                      location=e["village"],asset_id=e["asset_id"],feeder_id=e["feeder_id"],
