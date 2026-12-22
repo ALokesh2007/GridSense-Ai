@@ -39,13 +39,15 @@ class MLDataAdapter:
                               "typical_peak_pct":round(100*f['observed']['typical_daily_peak_kva']/f['rated_capacity_kva'],2),
                               "uncertainty_pct":round(100*(p["upper_kva"]-p["predicted_kva"])/f["rated_capacity_kva"],2),
                               "method":"; ".join(f["assumptions"]),"source":f["evidence"][0],
-                              "peak_at":p["timestamp"],"synthetic":True},
+                              "peak_at":p["timestamp"],"forecast_origin":f["forecast_origin"],
+                              "predicted_peak_kva":p["predicted_kva"],"synthetic":True},
                 "verified_at":self._as_of(),"simulated":True}
 
-    def risk(self, asset_id="F-12"):
-        result = self.analytics.risk(asset_id)
+    def risk(self, asset_id="F-12", horizon="24h"):
+        result = self.analytics.risk(asset_id, horizon)
         return {"prediction": {"classification": result['classification'],
                                "first_expected_overload": result['first_expected_overload'],
+                               "available_capacity_kva": result['available_capacity_proxy_kva'],
                                "factors": result['contributing_factors'],
                                "evidence": result['evidence'], "probability": result['probability'],
                                "source": f"{VERSION}:risk:{asset_id}", "simulated": True},

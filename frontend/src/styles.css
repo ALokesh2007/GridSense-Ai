@@ -1703,3 +1703,21 @@ select {
 .summary-link:hover .metric {
   border-color: #559776;
 }
+
+/* PS03 extension uses existing enterprise spacing and panel tokens. */
+.network-schematic {padding: 26px 12px; display:grid; justify-items:center; gap:22px; text-align:center;}
+.schematic-root,.schematic-branches>div{border:1px solid #c8d9d4;border-radius:10px;background:#f5faf8;padding:14px;display:grid;gap:5px;}
+.schematic-root{min-width:140px;position:relative;}
+.schematic-root:after{content:"";position:absolute;bottom:-23px;height:22px;width:1px;background:#9bb7aa;left:50%;}
+.schematic-branches {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;width:100%;border-top:1px solid #9bb7aa;padding-top:14px;}
+.schematic-branches small,.schematic-root small{color:#4a6660;font-size:12px}
+.detail-entry{display:contents}
+.forecast-series{display:flex;gap:3px;padding:12px 0;align-items:flex-start;overflow-x:auto}
+.forecast-point{flex:1;min-width:12px;text-align:center;display:flex;flex-direction:column;gap:7px}
+.forecast-track{height:150px;position:relative;background:#f0f6f3;border-radius:3px;overflow:hidden}
+.forecast-track i{position:absolute;left:0;right:0}
+.forecast-prediction{bottom:0;background:#41836d;opacity:.85}
+.forecast-interval{background:#b8dacf;z-index:2;opacity:.8}
+.forecast-baseline{border-top:2px solid #183d32;z-index:3}
+.forecast-limit{border-top:1px dashed #b23b3b;z-index:4}
+.forecast-point small{height:16px;font-size:10px;white-space:nowrap;color:#44645a}

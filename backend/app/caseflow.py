@@ -33,6 +33,8 @@ def build_case_brief(network: dict, field: dict, policies: dict) -> dict:
         reasons.append('field note inspected a transformer on another feeder')
     if field_note.get('status') != 'authorized_confirmed':
         reasons.append('field note is unverified')
+    if field_note.get('observations'):
+        reasons.append('new field observations require staff reconciliation with the existing field note')
     if outside:
         reasons.append('planned maintenance does not cover every reporting location')
     if not summary['report_count']:
@@ -70,7 +72,8 @@ def build_case_brief(network: dict, field: dict, policies: dict) -> dict:
         'field': {'evidence_id': field_ref, 'inspected_asset_id': field_note.get('asset_id'),
                   'suggested_asset_id': field_note.get('related_asset_id'),
                   'observed_at': field_note.get('observed_at'), 'verification': field_note.get('status', 'missing'),
-                  'delayed': bool(field_note.get('delayed')), 'asset_conflict': bool(field.get('field_asset_conflict'))},
+                  'delayed': bool(field_note.get('delayed')), 'asset_conflict': bool(field.get('field_asset_conflict')),
+                  'observations': field_note.get('observations', []), 'observation_count': len(field_note.get('observations', []))},
         'maintenance': {'planned': maintenance, 'coverage_gaps': outside,
                         'completed': False if maintenance else None},
         'inspection_priority': chosen,

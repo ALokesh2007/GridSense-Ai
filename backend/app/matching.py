@@ -1,9 +1,47 @@
 import re
 import unicodedata
+import os
 from difflib import SequenceMatcher
+import numpy as np
 from typing import Iterable
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
+
+
+from .rag.embeddings import _embedding_model, _document_vectors
+
+
+def _complaint_texts(records):
+    return tuple(record.get("text", "") for record in records)
+
+
+def warm_complaint_vectors(model, records) -> int:
+    texts = _complaint_texts(records)
+    if texts:
+        _document_vectors(model, texts)
+    return len(texts)
+
+
+def semantic_scores(query: str, texts: list[str] | tuple[str, ...]) -> tuple[list[float], str]:
+    if not texts:
+        return [], "none"
+    model = _embedding_model()
+    if model is not None:
+        try:
+            encoder = getattr(model, 'encode_query', model.encode)
+            query_vector = np.asarray(encoder([query], normalize_embeddings=True))[0]
+            documents = _document_vectors(model, tuple(texts))
+            scores = [max(0.0, min(1.0, float(query_vector @ row))) for row in documents]
+            return scores, "local multilingual sentence embeddings"
+        except Exception as exc:
+            if os.getenv('GRID_SENSE_EMBEDDING_REQUIRED') == '1':
+                raise RuntimeError('Required local embeddings failed during encoding') from exc
+    normalized = [" ".join(sorted(canonical_tokens(text))) for text in [query, *texts]]
+    try:
+        vectors = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 4)).fit_transform(normalized)
+        return cosine_similarity(vectors[0:1], vectors[1:]).ravel().tolist(), "alias-normalized character n-gram TF-IDF"
+    except ValueError:
+        return [0.0] * len(texts), "no usable text"
 
 TELUGU_ALIASES = {
     "కరెంట్": "power", "విద్యుత్": "power", "పవర్": "power", "లేదు": "no",
@@ -37,12 +75,7 @@ def canonical_tokens(text: str) -> set[str]:
 def complaint_matches(query: str, records: Iterable[dict], limit: int = 5, query_location: str | None = None, query_asset_id: str | None = None) -> list[dict]:
     records = list(records)
     q = canonical_tokens(query)
-    normalized = [" ".join(sorted(tokens)) for tokens in [q, *(canonical_tokens(r.get("text", "")) for r in records)]]
-    try:
-        vectors = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 4)).fit_transform(normalized)
-        similarities = cosine_similarity(vectors[0:1], vectors[1:]).ravel()
-    except ValueError:
-        similarities = [0.0] * len(records)
+    similarities, method = semantic_scores(query, _complaint_texts(records))
     out = []
     for record, semantic in zip(records, similarities):
         r = canonical_tokens(record.get("text", ""))
@@ -54,7 +87,7 @@ def complaint_matches(query: str, records: Iterable[dict], limit: int = 5, query
         item = dict(record)
         item["language"] = language_of(record.get("text", ""))
         item["similarity_score"] = score
-        item["similarity_method"] = "alias-normalized character n-gram TF-IDF; limited vocabulary"
+        item["similarity_method"] = method
         item["same_asset"] = bool(query_asset_id) and record.get("asset_id") == query_asset_id
         item["same_location"] = bool(query_location) and record.get("location") == query_location
         item["merge_allowed"] = False

@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -19,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from .database.schema import apply_schema
 from .safety import mask_pii, safety_review
 from .matching import complaint_matches
 
@@ -70,12 +72,36 @@ class AuthService:
     with pre-hashed passwords.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, email_verification_required: bool = False) -> None:
         self._lock = threading.RLock()
+        self.email_verification_required = email_verification_required
         self.users: dict[str, dict[str, Any]] = self._load_users()
         self.sessions: dict[str, tuple[str, datetime]] = {}
         self.failed_attempts: dict[tuple[str, str], list[datetime]] = {}
         self._session_db = self._open_session_db()
+        if self._session_db:
+            deleted = {row[0] for row in self._session_db.execute('SELECT username FROM deleted_accounts')}
+            self.users = {name: user for name, user in self.users.items() if name not in deleted}
+
+    def _is_deleted(self, user: dict) -> bool:
+        return bool(self._session_db and self._session_db.execute(
+            'SELECT 1 FROM deleted_accounts WHERE user_id=? OR username=?',
+            (user['id'], user['username']),
+        ).fetchone())
+
+    def delete_account(self, user_id: str, password: str) -> bool:
+        """Delete this login and revoke its sessions; retain operational evidence."""
+        with self._lock:
+            user = next((u for u in self.users.values() if u['id'] == user_id), None)
+            if not user or user['status'] != 'active' or self._is_deleted(user) or not _check_password(password, user['password_hash']):
+                return False
+            if self._session_db:
+                with self._session_db:
+                    self._session_db.execute('INSERT INTO deleted_accounts VALUES (?, ?, ?)', (user_id, user['username'], now_iso()))
+                    self._session_db.execute('DELETE FROM sessions WHERE user_id=?', (user_id,))
+            self.sessions = {token: entry for token, entry in self.sessions.items() if entry[0] != user_id}
+            del self.users[user['username']]
+            return True
 
     def _open_session_db(self) -> sqlite3.Connection | None:
         configured = os.getenv("GRID_SENSE_SESSION_DB")
@@ -84,13 +110,14 @@ class AuthService:
         path = Path(configured)
         path.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(path, check_same_thread=False)
-        db.execute("CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at TEXT NOT NULL)")
+        apply_schema(db, "sessions")
         db.commit()
         return db
 
-    @staticmethod
-    def _token_hash(token: str) -> str:
-        return hashlib.sha256(token.encode()).hexdigest()
+    def _token_hash(self, token: str) -> str:
+        # Sessions created by password-only sign-in are invalid when email verification is enabled.
+        key = 'email-verified:' + token if self.email_verification_required else token
+        return hashlib.sha256(key.encode()).hexdigest()
 
     def rate_limited(self, username: str, client_key: str) -> bool:
         cutoff = datetime.now(timezone.utc) - timedelta(minutes=1)
@@ -134,12 +161,18 @@ class AuthService:
                 if not isinstance(password, str) or len(password) < 8:
                     raise RuntimeError("Local passwords must be at least 8 characters")
                 password_hash = _password_hash(password)
+            email = str(item.get('email') or '').strip()
+            status = str(item.get('status') or 'active')
+            if self.email_verification_required and status == 'active':
+                if len(email) > 254 or not re.fullmatch(r'[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+', email):
+                    raise RuntimeError(f'Email verification requires a valid email for account {username}')
             users[username] = {
                 "id": str(item.get("id") or f"USR-{username}"),
                 "username": username,
                 "display_name": str(item.get("display_name") or username),
                 "role": role,
-                "status": str(item.get("status") or "active"),
+                "status": status,
+                "email": email,
                 "password_hash": password_hash,
             }
         return users
@@ -148,7 +181,7 @@ class AuthService:
         key = str(username or "").strip().lower()
         with self._lock:
             user = self.users.get(key)
-            if not user or user["status"] != "active" or not _check_password(password, user["password_hash"]):
+            if not user or user["status"] != "active" or self._is_deleted(user) or not _check_password(password, user["password_hash"]):
                 return None
             return deepcopy(user)
 
@@ -156,6 +189,9 @@ class AuthService:
         token = secrets.token_urlsafe(32)
         expires = datetime.now(timezone.utc) + timedelta(hours=SESSION_TTL_HOURS)
         with self._lock:
+            current = self.users.get(user['username'])
+            if not current or current['status'] != 'active' or self._is_deleted(current):
+                raise ValueError('Account is not active')
             self.sessions[token] = (user["id"], expires)
             if self._session_db:
                 self._session_db.execute(
@@ -190,7 +226,7 @@ class AuthService:
                     self._session_db.execute("DELETE FROM sessions WHERE token_hash = ?", (self._token_hash(token),))
                     self._session_db.commit()
                 return None
-            return next((deepcopy(u) for u in self.users.values() if u["id"] == user_id), None)
+            return next((deepcopy(u) for u in self.users.values() if u["id"] == user_id and u['status'] == 'active' and not self._is_deleted(u)), None)
 
     def revoke(self, token: str | None) -> None:
         if token:
@@ -227,6 +263,7 @@ class OperationsStore:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
+        self.service_registry: dict[str, dict[str, Any]] = {}
         created = now_iso()
         self.complaints: dict[str, dict[str, Any]] = {
             "C-101": self._complaint("C-101", "consumer", "Low voltage", "Village A", "Market road", "Market", "T-04", "F-12", "Low voltage near market", "0101", "High", created),
@@ -280,7 +317,7 @@ class OperationsStore:
         path = Path(configured)
         path.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(path, check_same_thread=False)
-        db.execute("CREATE TABLE IF NOT EXISTS operations_state (id INTEGER PRIMARY KEY CHECK(id = 1), payload TEXT NOT NULL, updated_at TEXT NOT NULL)")
+        apply_schema(db, "operations")
         db.commit()
         return db
 
@@ -338,6 +375,16 @@ class OperationsStore:
         result.pop("service_number", None)
         return result
 
+    @staticmethod
+    def consumer_view(record: dict[str, Any]) -> dict[str, Any]:
+        result = OperationsStore.public(record)
+        journey = result.get('journey')
+        if journey:
+            result['journey'] = {key: journey.get(key) for key in ('stage','version','approved_at')}
+            result['journey']['events'] = [{key: event[key] for key in ('at','stage')} for event in journey['events']]
+            result['journey']['approved_update'] = journey.get('draft') if journey['stage']=='completion_approved' else None
+        return result
+
     def add_audit(self, actor: dict[str, Any], action: str, outcome: str, target: str | None = None, details: dict[str, Any] | None = None) -> dict[str, Any]:
         event = {"at": now_iso(), "actor_id": actor["id"], "actor_role": actor["role"], "action": action, "outcome": outcome, "target": target, "details": details or {}}
         with self._lock:
@@ -359,26 +406,40 @@ class OperationsStore:
                 rows = [row for row in rows if row["id"] in ids]
             else:
                 rows = literal
-        return [self.public(row) for row in rows]
+        return [self.consumer_view(row) if owner_id else self.public(row) for row in rows]
 
     def get_complaint(self, reference: str) -> dict[str, Any] | None:
         with self._lock:
             row = self.complaints.get(reference)
             return self.public(row) if row else None
 
-    def create_complaint(self, actor: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    def create_complaint(self, actor: dict[str, Any], payload: dict[str, Any], route=None) -> dict[str, Any]:
         with self._lock:
             reference = f"C-{self._next_complaint}"
             self._next_complaint += 1
             location = payload["location"]
             village = location.split("·", 1)[0].strip()
             mapping = {"village a": ("T-04", "F-12"), "village b": ("T-03", "F-12"), "village c": ("T-09", "F-08")}
-            asset, feeder = mapping.get(village.lower(), (None, None))
+            service_id = (payload.get("service_number") or "").strip()
+            service = self.service_registry.get(service_id) if service_id else None
+            if service:
+                asset, feeder = service["asset_id"], service["feeder_id"]
+                mapping_status = "service_match" if service["village"].casefold() == village.casefold() else "location_conflict"
+            elif service_id:
+                asset, feeder, mapping_status = None, None, "service_not_found"
+            else:
+                asset, feeder = mapping.get(village.casefold(), (None, None))
+                mapping_status = "area_provisional" if asset else "unmapped"
             priority = "High" if payload["type"].casefold() in {"power cut", "equipment damage", "damaged supply equipment"} else "Medium"
             created = now_iso()
             owner_id = actor["id"] if actor["role"] == "consumer" else "USR-other"
-            row = self._complaint(reference, owner_id, payload["type"], village, mask_pii(location), "Not supplied", asset, feeder, mask_pii(payload["description"]), (payload.get("service_number") or "")[-4:], priority, created)
-            row.update({"masked_name": _masked_name(actor.get("display_name", "consumer")) if actor["role"] == "consumer" else "C•••", "synthetic": False, "evidence_refs": [], "field_evidence": "No field evidence supplied.", "source": "consumer-submission" if actor["role"] == "consumer" else "staff-registration"})
+            row = self._complaint(reference, owner_id, payload["type"], village, mask_pii(location), "Not supplied", asset, feeder, mask_pii(payload["description"]), (service or {}).get('service_last4') or service_id[-4:], priority, created)
+            row.update({"masked_name": _masked_name(actor.get("display_name", "consumer")) if actor["role"] == "consumer" else "C•••", "synthetic": False, "evidence_refs": [], "field_evidence": "No field evidence supplied.", "source": "consumer-submission" if actor["role"] == "consumer" else "staff-registration", "connection_id": service_id if service and service_id.startswith('CON-') else None, "area": service.get('area') if service else None, "division": service.get('division') if service else None, "mapping_status": mapping_status, "mapping_source": service.get('mapping_source') if service else "area-fixture" if asset else None, "mapping_review_required": mapping_status != "service_match"})
+            row['journey'] = {'stage': 'staff_review', 'version': 1,
+                              'events': [{'at': created, 'stage': 'staff_review', 'actor': actor['role'], 'note': 'Complaint received in staff queue.'}],
+                              'photos': [], 'draft': None, 'assignee_id': None, 'recommendation': None}
+            if route:
+                route(row)
             self.complaints[reference] = row
             self._persist_locked()
         return self.public(row)
@@ -394,7 +455,7 @@ class OperationsStore:
             row.setdefault("consumer_followups", []).append({"kind": kind, "note": mask_pii(note), "at": at})
             row["updated_at"] = at
             self._persist_locked()
-            return self.public(row)
+            return self.consumer_view(row)
 
     def create_escalation(self, actor: dict[str, Any], complaint: dict[str, Any], draft: str) -> dict[str, Any]:
         with self._lock:

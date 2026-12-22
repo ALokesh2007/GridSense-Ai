@@ -1,6 +1,12 @@
+import { AccountSettingsButton } from './supplied/AccountSettings'
 import { useEffect, useState } from 'react'
 import {
   Activity,
+  Users,
+  CalendarClock,
+  ChartNoAxesCombined,
+  ListChecks,
+  House,
   AlertCircle,
   Bot,
   ChevronDown,
@@ -29,6 +35,15 @@ import Complaints from './Complaints.jsx'
 import { Approvals, Audit, Field } from './Operations.jsx'
 import Assistant from './Assistant.jsx'
 import CaseCenter from './CaseCenter.jsx'
+import ServiceDesk from './supplied/ServiceDesk'
+import EmailCodeForm from './supplied/EmailCodeForm'
+import {
+  Directory,
+  Maintenance,
+  Workplan,
+  Service,
+  Reports,
+} from './Management.jsx'
 const icons = {
   overview: LayoutDashboard,
   case: Workflow,
@@ -38,20 +53,31 @@ const icons = {
   approvals: FileCheck,
   assistant: Bot,
   audit: ShieldCheck,
+  directory: Users,
+  maintenance: CalendarClock,
+  reports: ChartNoAxesCombined,
+  workplan: ListChecks,
+  service: House,
 }
 function Login({ onSession, onBack, onPreview }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [emailChallenge, setEmailChallenge] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [previewRole, setPreviewRole] = useState('manager')
+  const [register, setRegister] = useState(false)
+  const [serviceNumber, setServiceNumber] = useState('')
+  const [registrationNotice, setRegistrationNotice] = useState('')
   async function login(e) {
     e.preventDefault()
     setBusy(true)
     setError('')
     try {
-      onSession(await api.login({ username, password }))
+      const result = await api.login({ username, password })
+      if (result.verification_required) setEmailChallenge(result)
+      else onSession(result)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -93,15 +119,18 @@ function Login({ onSession, onBack, onPreview }) {
         </div>
         <h1>Sign in to your utility</h1>
         <p>
-          Use an existing authorised account. Role access comes from the server, not the selected
-          demo role.
+          Use an existing authorised account. Role access comes from the server,
+          not the selected demo role.
         </p>
         <Notice tone="info">
           Sign in using your assigned account. Local demo usernames: admin, engineer, support,
           technician, manager, consumer. Demo password: grid-sense-local.
 
         </Notice>
-        <form className="form" onSubmit={login}>
+        {emailChallenge ? <EmailCodeForm challenge={emailChallenge}
+          verify={async (challengeId, code) => onSession(await api.verifyEmail(challengeId, code))}
+          restart={() => setEmailChallenge(null)} className="form" buttonClass="btn primary"/> :
+          <form className="form" onSubmit={login}>
           <label>
             Username
             <input
@@ -135,9 +164,13 @@ function Login({ onSession, onBack, onPreview }) {
             <LogIn size={18} />
             {busy ? 'Connecting…' : 'Sign in'}
           </button>
-        </form>
+        </form>}
         <ErrorText error={error} />
-        <button className="btn secondary block" onClick={resume} disabled={busy}>
+        <button
+          className="btn secondary block"
+          onClick={resume}
+          disabled={busy}
+        >
           Use existing server session
         </button>
         <div className="auth-divider"><span>or preview without credentials</span></div>
@@ -153,6 +186,47 @@ function Login({ onSession, onBack, onPreview }) {
           </button>
           <p className="subtle">Preview access uses fictional data and local role navigation only. It is not authentication.</p>
         </div>
+        <button
+          className="text-button"
+          onClick={() => {
+            setRegister((v) => !v)
+            setRegistrationNotice('')
+          }}
+        >
+          {register
+            ? 'Hide registration request'
+            : 'New consumer? Request registration'}
+        </button>
+        {register && (
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setRegistrationNotice(
+                'Registration request prepared locally. An administrator must verify this existing synthetic service number and provision an account; no account has been created.',
+              )
+            }}
+          >
+            <label>
+              Existing synthetic service number
+              <input
+                required
+                maxLength={80}
+                value={serviceNumber}
+                onChange={(e) => {
+                  setServiceNumber(e.target.value)
+                  setRegistrationNotice('')
+                }}
+              />
+            </label>
+            <button className="btn secondary" type="submit">
+              Prepare registration request
+            </button>
+            {registrationNotice && (
+              <Notice tone="info">{registrationNotice}</Notice>
+            )}
+          </form>
+        )}
         <button className="text-button" onClick={onBack}>
           Return to synthetic demo
         </button>
@@ -164,14 +238,17 @@ export default function App() {
   const [mode, setMode] = useState('login')
   const [demoRole, setDemoRole] = useState('manager')
   const [profile, setProfile] = useState(null)
-  const [page, setPage] = useState('overview')
+  const [page, setPage] = useState(() => location.hash.slice(2) || 'overview')
   const [menu, setMenu] = useState(false)
   const [sessionError, setSessionError] = useState('')
   useEffect(() => {
-    const expire = () => { setProfile(null); setMode('login'); setPage('overview') }
+    const expire = () => {
+      if (mode !== 'connected') return
+      setProfile(null); setMode('login'); setPage('overview')
+    }
     window.addEventListener('gridsense-session-expired', expire)
     return () => window.removeEventListener('gridsense-session-expired', expire)
-  }, [])
+  }, [mode])
   useEffect(() => {
     if (!menu) return
     const close = (e) => {
@@ -183,20 +260,28 @@ export default function App() {
   const demo = mode !== 'connected'
   const previewAuth = mode === 'preview-auth'
   const role = mode === 'connected' || previewAuth ? profile?.role : demoRole
+  useEffect(() => {
+    const change = () => setPage(location.hash.slice(2) || 'overview')
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [])
   function go(next) {
     if (canAccess(role, next)) {
+      location.hash = '/' + next
       setPage(next)
       setMenu(false)
     }
   }
   function changeRole(next) {
     setDemoRole(next)
+    location.hash = '/overview'
     setPage('overview')
     setMenu(false)
   }
   function session(user) {
     setProfile(user)
     setMode('connected')
+    location.hash = '/overview'
     setPage('overview')
     setSessionError('')
   }
@@ -245,6 +330,11 @@ export default function App() {
     approvals: <Approvals {...common} />,
     assistant: <Assistant {...common} />,
     audit: <Audit {...common} />,
+    directory: <Directory {...common} />,
+    maintenance: <Maintenance {...common} />,
+    workplan: <Workplan {...common} />,
+    service: <Service {...common} />,
+    reports: <Reports {...common} />,
   }
   return (
     <div className="app">
@@ -377,7 +467,7 @@ export default function App() {
               </>
             ) : (
               <>
-                <Badge tone="success">Authorised session</Badge>
+                <Badge tone="success">Authorised session</Badge><AccountSettingsButton/>
                 <button className="btn secondary sign-btn" onClick={signOut}>
                   <LogOut size={16} /> Sign out
                 </button>
@@ -390,8 +480,8 @@ export default function App() {
             <div className="demo-banner">
               <AlertCircle size={17} />
               <span>
-                <strong>Synthetic demonstration</strong> · Data is illustrative, not live telemetry.
-                Operational actions remain drafts.
+                <strong>Synthetic demonstration</strong> · Data is illustrative,
+                not live telemetry. Operational actions remain drafts.
               </span>
             </div>
           )}
@@ -402,7 +492,7 @@ export default function App() {
             </div>
           )}
           {sessionError && <ErrorText error={sessionError} />}
-          <div className="stack">{routes[route]}</div>
+          <div className="stack">{!demo&&!previewAuth&&<ServiceDesk role={role}/>}{routes[route]}</div>
         </main>
         <footer className="footer">
           <span>GridSense AI · Decision support</span>

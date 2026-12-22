@@ -20,7 +20,7 @@ export const channels=['Phone call','Consumer portal','Mobile application','Emai
 export const languages=['English','Telugu','Hindi','Romanised Telugu']
 export const consumerTypes=['Residential','Commercial','Industrial','Agricultural']
 export const supportAreas=['NTR','Tirupati','Guntur']
-export const inScope=(row:Entry)=>supportAreas.includes(row.area)
+export const inScope=(row:Entry)=>supportAreas.includes(row.area)||row.source==='canonical-complaint'
 export const supportStages=['New','Registered','Assigned','Technician notified','Inspection in progress','Awaiting engineer review','Resolution pending verification','Resolved','Closed']
 export const milestones=['Submitted','Received by support','Registered','Forwarded to engineer','Technician notified','Field inspection','Technical review','Resolution verified','Consumer informed','Closed']
 export const safeService=(value:string)=>value.match(/\d{2,4}$/)?.[0] ? `••••${value.match(/\d{2,4}$/)?.[0]}` : ''

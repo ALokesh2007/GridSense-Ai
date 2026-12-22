@@ -62,8 +62,10 @@ test('multilingual same-asset candidate is review-only; similar other asset kept
 test('search by masked service suffix, village and landmark', () => {
   const fields = ['service_last4', 'village', 'landmark']
   assert.equal(searchRecords(complaints, '0101', fields).length, 1)
+  assert.equal(searchRecords(complaints, 'Village A', fields).length, 3)
+  assert.equal(searchRecords(complaints, 'Village B', fields).length, 0)
+  assert.equal(searchRecords(complaints, 'market', fields).length, 4)
   assert.equal(searchRecords(complaints, 'Village C', fields).length, 1)
-  assert.equal(searchRecords(complaints, 'market', fields).length, 3)
 })
 test('missing, future, stale and recent evidence stays distinct', () => {
   const now = Date.parse('2026-12-22T12:00:00Z')
@@ -100,7 +102,7 @@ test('restoration/outage wording requires authorised source and valid verificati
       status: 'Supply restored',
       verification: 'authorized_confirmed',
       confirmation_source: 'authorised inspection',
-      verified_at: '2025-01-01T00:00:00Z',
+      verified_at: new Date().toISOString(),
     }),
     'Supply restored',
   )

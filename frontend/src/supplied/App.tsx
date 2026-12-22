@@ -1,3 +1,4 @@
+import AccountSettings, { AccountSettingsButton } from './AccountSettings'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import PowerSector from './PowerSector'
@@ -5,6 +6,9 @@ import PowerNetwork from './PowerNetwork'
 import PowerAnalytics from './PowerAnalytics'
 import EnergyFlows from './EnergyFlows'
 import ConnectedCase from './ConnectedCase'
+import AdminForecastChat, { type ForecastDataset } from './AdminForecastChat'
+import EmailCodeForm, { type EmailChallenge } from './EmailCodeForm'
+import ServiceDesk from './ServiceDesk'
 import Management, { directories } from './Management'
 import type { Entry, Log } from './ManagementData'
 
@@ -13,11 +17,18 @@ const EngineerCentre = lazy(() => import('./EngineerCentre'))
 const CustomerSupport = lazy(() => import('./CustomerSupport'))
 const FieldCentre = lazy(() => import('./FieldCentre'))
 const ConsumerPortal = lazy(() => import('./ConsumerPortal'))
+const adminHash = '#admin'
+const forecastHash = '#forecast-assistant'
 const managerHash = '#manager'
 const engineerHash = '#engineer'
 const supportHash = '#support'
 const fieldHash = '#field'
 const consumerHash = '#consumer'
+const serviceDeskHash = '#service-desk'
+const dashboardPaths: Record<string, string> = {
+  admin: adminHash, manager: managerHash, engineer: engineerHash,
+  support: supportHash, technician: fieldHash, consumer: consumerHash,
+}
 type Session = { id: string; role: string; masked_name: string }
 type WorkspaceSnapshot = { modules: Entry[][]; versions: Record<string, number>; updated_at: string | null; source: string }
 const emptyWorkspace = () => Array.from({ length: 14 }, () => [] as Entry[])
@@ -25,14 +36,21 @@ const csrfToken = () => decodeURIComponent(document.cookie.split('; ').find(part
 async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
   headers.set('Accept', 'application/json')
-  if (options.body) headers.set('Content-Type', 'application/json')
+  if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   if (options.method && options.method !== 'GET' && path !== '/api/auth/login') headers.set('X-CSRF-Token', csrfToken())
   const response = await fetch(path, { ...options, headers, credentials: 'include' })
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { detail?: string }
     throw new Error(body.detail || `Backend returned ${response.status}`)
   }
-  return response.json() as Promise<T>
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>
+}
+
+const loadForecastDataset = (signal: AbortSignal) => apiJson<ForecastDataset>('/api/datasets/workbook/areas', { signal })
+async function importForecastWorkbook(file: File) {
+  const body = new FormData()
+  body.append('file', file)
+  await apiJson('/api/datasets/workbook', { method: 'POST', body })
 }
 
 const paths = {
@@ -224,7 +242,7 @@ function DetailDialog({ panel, close, open, readAlerts, session }: { panel: Pane
     case 'Capture Performance': content = <DataRows rows={[{label:'Energy efficiency',value:'90%'},...performance.map(item => ({label:item.label,value:`${item.value}${item.unit === '%' ? '' : ' '}${item.unit}`}))]}/>; break
     case 'Reports': content = <><p className="text-sm text-muted">Download a CSV snapshot of the generation, efficiency, and capture metrics shown on this dashboard.</p><button onClick={download} type="button" className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-ink px-4 text-sm font-extrabold text-white"><Icon name="download" size={16}/> Download plant summary</button></>; break
     case 'Notifications': content = <>{systems.filter(system => system.value < 80).map(system => <div key={system.name} className="rounded-xl bg-[#fff0d9] p-4 text-sm"><strong>{system.name}</strong><p className="mt-1">{system.note}</p></div>)}<button type="button" onClick={() => { readAlerts(); close() }} className="flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-xl bg-ink px-4 text-sm font-bold text-white"><Icon name="check" size={16}/> Mark all as read</button></>; break
-    case 'Profile': content = <DataRows rows={[{label:'Account',value:session?.masked_name || 'Guest'},{label:'Role',value:session?.role || 'Not signed in'},{label:'Data',value:'Local synthetic GridSense demo'}]}/>; break
+    case 'Profile': content = <><AccountSettings/><DataRows rows={[{label:'Account',value:session?.masked_name || 'Guest'},{label:'Role',value:session?.role || 'Not signed in'},{label:'Data',value:'Local synthetic GridSense demo'}]}/></>; break
   }
   return <dialog ref={dialog} onCancel={close} onClick={event => { if (event.target === event.currentTarget) close() }} aria-labelledby="panel-title" className="fixed inset-0 m-auto max-h-[calc(100dvh-32px)] w-[min(480px,calc(100%-32px))] overflow-y-auto rounded-[24px] border border-white bg-[#fbfbf7] p-0 text-ink shadow-2xl backdrop:bg-[#252a24]/45">
     <div className="p-5 sm:p-6">
@@ -235,11 +253,13 @@ function DetailDialog({ panel, close, open, readAlerts, session }: { panel: Pane
 }
 
 export default function App() {
+  const [adminDashboard, setAdminDashboard] = useState(() => [adminHash, forecastHash].includes(window.location.hash))
   const [manager, setManager] = useState(() => window.location.hash === managerHash)
   const [engineer, setEngineer] = useState(() => window.location.hash === engineerHash)
   const [support, setSupport] = useState(() => window.location.hash === supportHash)
   const [field, setField] = useState(() => window.location.hash === fieldHash)
   const [consumer, setConsumer] = useState(() => window.location.hash === consumerHash)
+  const [deskOnly, setDeskOnly] = useState(() => window.location.hash === serviceDeskHash)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [navPage, setNavPage] = useState(0)
   const [directory, setDirectory] = useState<number | null>(null)
@@ -247,8 +267,10 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [workspaceLoading, setWorkspaceLoading] = useState(true)
   const [workspaceError, setWorkspaceError] = useState('')
-  const [loginName, setLoginName] = useState('manager')
+  const [loginName, setLoginName] = useState(() => adminDashboard ? 'admin' : 'manager')
   const [loginPassword, setLoginPassword] = useState('')
+  const [emailChallenge, setEmailChallenge] = useState<EmailChallenge | null>(null)
+  const [signingIn, setSigningIn] = useState(false)
   const versions = useRef<Record<string, number>>({})
   const [activity, setActivity] = useState<Log[]>([])
   const [recordId, setRecordId] = useState<string | null>(null)
@@ -261,7 +283,16 @@ export default function App() {
   const profile = useRef<HTMLDivElement>(null)
   const profileButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    const sync = () => { setManager(window.location.hash === managerHash); setEngineer(window.location.hash === engineerHash); setSupport(window.location.hash === supportHash); setField(window.location.hash === fieldHash); setConsumer(window.location.hash === consumerHash) }
+    const sync = () => {
+      const hash = window.location.hash
+      setAdminDashboard([adminHash, forecastHash].includes(hash))
+      setManager(hash === managerHash)
+      setEngineer(hash === engineerHash)
+      setSupport(hash === supportHash)
+      setField(hash === fieldHash)
+      setConsumer(hash === consumerHash)
+      setDeskOnly(hash === serviceDeskHash)
+    }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
@@ -292,11 +323,13 @@ export default function App() {
   const enterField = () => { setProfileOpen(false); setPanel(null); setField(true); window.location.hash = fieldHash }
   const leaveManager = () => {
     window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    setAdminDashboard(false)
     setManager(false)
     setEngineer(false)
     setSupport(false)
     setField(false)
     setConsumer(false)
+    setDeskOnly(false)
     requestAnimationFrame(() => profileButton.current?.focus())
   }
   useEffect(() => {
@@ -326,7 +359,7 @@ export default function App() {
     try {
       if (index === 3 && !prior && !record.id.startsWith('C-')) {
         if (record.photo || record.consumerFollowupPhoto) throw new Error('Photo evidence is not connected to the complaint API. Submit the text without an attachment.')
-        const created = await apiJson<{id:string}>('/api/complaints', { method: 'POST', body: JSON.stringify({ type: record.category || record.name, location: `${record.village} · ${record.street}`, description: record.description || record.info, service_number: record.service?.replace(/\D/g, '') || null }) })
+        const created = await apiJson<{id:string}>('/api/complaints', { method: 'POST', body: JSON.stringify({ type: record.category || record.name, location: `${record.village} · ${record.street}`, description: record.description || record.info, service_number: record.connectionId || null }) })
         await refreshWorkspace()
         return { ...record, id: created.id, source: 'canonical-complaint' }
       }
@@ -352,23 +385,84 @@ export default function App() {
       return undefined
     }
   }
-  const requestedRole = manager ? 'manager' : engineer ? 'engineer' : support ? 'support' : field ? 'technician' : consumer ? 'consumer' : null
+  const requestedRole = manager ? 'manager' : engineer ? 'engineer' : support ? 'support' : field ? 'technician' : consumer ? 'consumer' : adminDashboard ? 'admin' : null
   const roleAllowed = !requestedRole || session?.role === 'admin' || session?.role === requestedRole || (session?.role === 'manager' && requestedRole === 'engineer')
   const roleReady = requestedRole && session && roleAllowed && !workspaceLoading
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (signingIn) return
+    setSigningIn(true)
+    setWorkspaceError('')
     try {
-      await apiJson('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: loginName, password: loginPassword }) })
+      const result = await apiJson<Session | EmailChallenge>('/api/auth/login', {
+        method: 'POST', body: JSON.stringify({ username: loginName, password: loginPassword }),
+      })
+      if ('verification_required' in result) setEmailChallenge(result)
+      else await finishSignIn()
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : 'Sign-in failed')
+    } finally {
       setLoginPassword('')
+      setSigningIn(false)
+    }
+  }
+  async function finishSignIn() {
+    setEmailChallenge(null)
+    await refreshWorkspace()
+    window.dispatchEvent(new Event('gridsense-session-changed'))
+  }
+  async function verifyEmail(challengeId: string, code: string) {
+    await apiJson('/api/auth/verify-email', {
+      method: 'POST', body: JSON.stringify({ challenge_id: challengeId, code }),
+    })
+    await finishSignIn()
+  }
+  const signOut = async () => {
+    try {
+      await apiJson('/api/auth/logout', { method: 'POST' })
       await refreshWorkspace()
       window.dispatchEvent(new Event('gridsense-session-changed'))
-    } catch (error) { setWorkspaceError(error instanceof Error ? error.message : 'Sign-in failed') }
+    } catch (error) {
+      setWorkspaceError(error instanceof Error ? error.message : 'Sign-out failed')
+    }
   }
   useEffect(() => {
     if (directory === null) return
     if (!recordId) document.getElementById('management-heading')?.focus()
   }, [directory])
-  return <>{workspaceError && <div role="alert" className="fixed left-4 right-4 top-3 z-[100] mx-auto max-w-xl rounded-xl bg-[#fff0df] p-4 text-sm font-bold text-[#70440f] shadow-xl">{workspaceError}<button type="button" className="ml-3 underline" onClick={()=>setWorkspaceError('')}>Dismiss</button></div>}{requestedRole && !workspaceLoading && (!session || !roleAllowed) && <div className="mx-auto mt-12 max-w-md rounded-2xl bg-white p-6 shadow-lg"><h1 className="font-display text-3xl">Server sign-in required</h1><p className="mt-2 text-sm">The {requestedRole} workspace opens only for an authorised account. Data is loaded from the local SQLite backend.</p>{!session ? <form onSubmit={signIn} className="mt-4 grid gap-3"><label className="grid gap-1 text-sm font-bold">Username<input className="rounded-lg border p-3" value={loginName} onChange={event=>setLoginName(event.target.value)} required /></label><label className="grid gap-1 text-sm font-bold">Password<input type="password" className="rounded-lg border p-3" value={loginPassword} onChange={event=>setLoginPassword(event.target.value)} required /></label><button className="rounded-lg bg-sector-charcoal p-3 font-bold text-white">Sign in</button></form> : <p className="mt-4 text-sm font-bold">Signed in as {session.role}; this page requires {requestedRole} access.</p>}<button type="button" className="mt-4 text-sm font-bold underline" onClick={leaveManager}>Return to overview</button></div>}<main hidden={!!requestedRole} className="mx-auto max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
+  const showAdminTools = session?.role === 'admin' && (!requestedRole || adminDashboard)
+  const showSignIn = (deskOnly || requestedRole) && !workspaceLoading && (!session || !roleAllowed)
+  return <>
+    {session && !deskOnly && <div className="mx-auto flex max-w-[1600px] items-center justify-end gap-3 px-4 pt-3 text-sm"><span>{session.role} account</span><AccountSettingsButton/></div>}
+    {workspaceError && <div role="alert" className="fixed left-4 right-4 top-3 z-[100] mx-auto max-w-xl rounded-xl bg-[#fff0df] p-4 text-sm font-bold text-[#70440f] shadow-xl">
+      {workspaceError}<button type="button" className="ml-3 underline" onClick={()=>setWorkspaceError('')}>Dismiss</button>
+    </div>}
+    {showSignIn && <section className="mx-auto mt-12 max-w-md rounded-2xl bg-white p-6 shadow-lg">
+      <h1 className="font-display text-3xl">Server sign-in required</h1>
+      <p className="mt-2 text-sm">Sign in to {deskOnly ? 'the service desk' : 'the ' + requestedRole + ' dashboard'}.</p>
+      {!session ? emailChallenge ? <EmailCodeForm challenge={emailChallenge} verify={verifyEmail}
+        restart={() => setEmailChallenge(null)} className="mt-4 grid gap-3"
+        buttonClass="rounded-lg bg-sector-charcoal p-3 font-bold text-white disabled:opacity-50"/> :
+        <form onSubmit={signIn} className="mt-4 grid gap-3">
+        <label className="grid gap-1 text-sm font-bold">Username<input autoComplete="username" className="rounded-lg border p-3" value={loginName} onChange={event=>setLoginName(event.target.value)} required /></label>
+        <label className="grid gap-1 text-sm font-bold">Password<input type="password" autoComplete="current-password" className="rounded-lg border p-3" value={loginPassword} onChange={event=>setLoginPassword(event.target.value)} required /></label>
+        <button disabled={signingIn} className="rounded-lg bg-sector-charcoal p-3 font-bold text-white disabled:opacity-50">{signingIn ? 'Signing in…' : 'Sign in'}</button>
+      </form> : <>
+        <p className="mt-4 text-sm font-bold">Signed in as {session.role}. This page requires {requestedRole} access.</p>
+        <button type="button" className="mt-4 mr-4 text-sm font-bold underline" onClick={() => void signOut()}>Sign out</button>
+      </>}
+      <button type="button" className="mt-4 text-sm font-bold underline" onClick={leaveManager}>Return to overview</button>
+    </section>}
+    {deskOnly && workspaceLoading && !session && <p role="status" className="p-6 text-sm">Checking your session…</p>}
+    {deskOnly && session && <div id="service-desk">
+      <div className="mx-auto flex max-w-[1540px] flex-wrap items-center justify-end gap-4 px-4 pt-4 text-sm font-bold">
+        <span>Signed in as {session.role}</span>
+        {dashboardPaths[session.role] && <a href={dashboardPaths[session.role]} className="underline">Open role dashboard</a>}
+        <button type="button" className="underline" onClick={() => void signOut()}>Sign out</button>
+      </div>
+      <ServiceDesk key={session.id} role={session.role}/>
+    </div>}
+    {!deskOnly && <main hidden={Boolean(requestedRole && (!adminDashboard || !roleReady))} className="mx-auto max-w-[1600px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
     <div className="overflow-hidden rounded-[28px] border border-white bg-[#f5f5ef] shadow-[0_18px_65px_#32362923]">
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-[#f6f6f1] px-3 py-2 sm:px-5 min-[1100px]:min-h-[68px]">
         <button ref={home} type="button" onClick={() => { setPanel(null); setDirectory(null); setNavPage(0) }} aria-label="Kinetiq overview" className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-0.5">
@@ -401,6 +495,7 @@ export default function App() {
           <button type="button" aria-label="Next management modules" disabled={navPage === navPages - 1} onClick={() => setNavPage(page => page + 1)} className={`${iconButton} bg-sector-sky disabled:cursor-default disabled:bg-[#f0f1eb] disabled:text-[#6b7468]`}><Icon name="next" size={16}/></button>
         </nav>
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {showAdminTools && <a href={forecastHash} className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full bg-sector-sky px-3 text-sm font-extrabold hover:bg-sector-blue"><Icon name="bolt" size={16}/> AI load forecast</a>}
           <button type="button" aria-label={unread ? 'Notifications, 2 unread' : 'Notifications'} aria-haspopup="dialog" onClick={() => setPanel('Notifications')} className={`${iconButton} relative bg-white`}><Icon name="bell" size={19}/>{unread && <span className="absolute top-[9px] right-[10px] size-2 rounded-full border border-white bg-[#c97432]"/>}</button>
           <div ref={profile} className="relative" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setProfileOpen(false) }}>
             <button ref={profileButton} type="button" aria-label={`${session?.masked_name || 'Guest'} profile`} aria-expanded={profileOpen} aria-controls="profile-dropdown" onClick={() => setProfileOpen(!profileOpen)} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-white p-1 pr-2 text-left hover:bg-[#e9ece3] sm:pr-3">
@@ -408,7 +503,9 @@ export default function App() {
             </button>
             <div id="profile-dropdown" hidden={!profileOpen} className="absolute top-full right-0 mt-2 w-60 rounded-2xl border border-white bg-[#fafaf5] p-3 shadow-xl">
               <div className="px-2 pt-1 pb-2 text-sm"><strong className="block">{session?.masked_name || 'Guest'}</strong><span className="text-muted">{session?.role || 'Sign in required'}</span></div>
-              <button type="button" onClick={() => { setProfileOpen(false); profileButton.current?.focus(); setPanel('Profile') }} className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl bg-[#edf0e5] px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">View profile <Icon name="arrow" size={15}/></button>
+              <button type="button" onClick={() => { setProfileOpen(false); profileButton.current?.focus(); setPanel('Profile') }} className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl bg-[#edf0e5] px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">Profile & settings <Icon name="arrow" size={15}/></button>
+              <a href={adminHash} onClick={() => { setProfileOpen(false); setLoginName('admin') }} className="mt-1 flex min-h-11 items-center justify-between rounded-xl px-3 text-sm font-extrabold hover:bg-[#e4e9d9]">Admin dashboard <Icon name="arrow" size={15}/></a>
+              {session && <button type="button" onClick={() => {setProfileOpen(false); void signOut()}} className="mt-1 flex min-h-11 w-full items-center rounded-xl px-3 text-sm font-extrabold hover:bg-[#e4e9d9]">Sign out</button>}
               <button type="button" onClick={enterManager} className="mt-1 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">Manager Control Centre <Icon name="arrow" size={15}/></button>
               <button type="button" onClick={enterEngineer} className="mt-1 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">Engineer Control Centre <Icon name="arrow" size={15}/></button>
               <button type="button" onClick={enterSupport} className="mt-1 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3 text-left text-sm font-extrabold hover:bg-[#e4e9d9]">Customer Support Centre <Icon name="arrow" size={15}/></button>
@@ -417,6 +514,11 @@ export default function App() {
           </div>
         </div>
       </header>
+      {showAdminTools && <div className="p-3 sm:p-4">
+        <AdminForecastChat key={session.id} loadDataset={loadForecastDataset} importWorkbook={importForecastWorkbook} ask={(question, signal) => apiJson('/api/chat', {
+          method: 'POST', body: JSON.stringify({ question }), signal,
+        })}/>
+      </div>}
       {directory !== null && <Management key={directory} index={directory} recordId={recordId} workspace={workspace} logs={activity} go={goDirectory} update={updateRecord} close={() => { closeDirectory(); home.current?.focus() }}/>}
       <div hidden={directory !== null} className={`${directory === null ? 'grid' : 'hidden'} relative isolate gap-3 p-3 sm:grid-cols-2 sm:p-4 min-[1100px]:grid-cols-[minmax(0,1.9fr)_minmax(0,.9fr)_minmax(0,1fr)] min-[1100px]:grid-rows-[120px_238px_318px]`}>
         <div aria-hidden="true" className="absolute inset-0 -z-20 bg-[linear-gradient(115deg,#cfe4e9_25%,#eeeee7_70%,#e7ebE8)]"/>
@@ -467,5 +569,5 @@ export default function App() {
     </div>
     <footer className="flex flex-wrap items-center justify-between gap-2 px-1 pt-3 text-xs font-bold text-muted"><span>Kinetiq <span aria-hidden="true">·</span> Operations workspace</span><span>Demonstration data <span aria-hidden="true">·</span> Local forecast dates</span></footer>
     {panel && <DetailDialog panel={panel} close={() => setPanel(null)} open={setPanel} readAlerts={() => setUnread(false)} session={session}/>}
-  </main>{roleReady&&manager&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Manager Control Centre…</p>}><ManagerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&engineer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Engineer Control Centre…</p>}><EngineerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&support&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Customer Support Centre…</p>}><CustomerSupport workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&field&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Field Operations Centre…</p>}><FieldCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&consumer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Consumer Portal…</p>}><ConsumerPortal workspace={workspace} update={updateRecord} exit={leaveManager}/></Suspense>}</>
+  </main>}{roleReady&&manager&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Manager Control Centre…</p>}><ManagerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&engineer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Engineer Control Centre…</p>}><EngineerCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&support&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Customer Support Centre…</p>}><CustomerSupport workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&field&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Field Operations Centre…</p>}><FieldCentre workspace={workspace} logs={activity} update={updateRecord} exit={leaveManager}/></Suspense>}{roleReady&&consumer&&<Suspense fallback={<p role="status" className="p-6 text-sm font-bold">Opening Consumer Portal…</p>}><ConsumerPortal workspace={workspace} update={updateRecord} exit={leaveManager}/></Suspense>}</>
 }

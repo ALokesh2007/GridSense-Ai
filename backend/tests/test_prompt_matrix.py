@@ -17,7 +17,7 @@ CASES = [
     ("13 Telugu and English same incident", "కరెంట్ వోల్టేజ్ తక్కువ low voltage", "consumer_field"),
     ("14 Romanised Telugu same incident", "karent voltage takkuva near market", "consumer_field"),
     ("15 similar description different locations", "similar low voltage complaints at different locations", "consumer_field"),
-    ("16 wrong feeder mapping", "wrong feeder mapping", "demand_network"),
+    ("16 wrong feeder mapping", "wrong feeder mapping", "consumer_field"),
     ("17 duplicate reports", "duplicate complaint reports", "consumer_field"),
     ("18 confirmed outage", "confirmed outage report", "consumer_field"),
     ("19 unverified low voltage", "unverified low voltage", "consumer_field"),

@@ -1,18 +1,38 @@
 from __future__ import annotations
+import asyncio
+import json
+from contextlib import asynccontextmanager
 import hmac
+import logging
 import os
 import secrets
 import uuid
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
-from .agents import CoordinatorAgent
+from .rag.rag_engine import RAGEngine
 from .communication import draft_update
 from .data_factory import create_data_service
+from .email_verification import EmailVerification
 from .operations import AuthService, CSRF_COOKIE, OperationsStore, SESSION_COOKIE, draft_is_safe, role_to_ai
-from .retrieval import Chunk, DocumentStore, IngestionError
-from .tools import RestrictedToolRegistry
+from .rag.ingestion import Chunk, IngestionError
+from .rag.retriever import DocumentStore
+from .agents.agent_tools import RestrictedToolRegistry
 from .workspace import WorkspaceError, WorkspaceStore
+from .orchestration.workflow import CaseWorkflow
+from .rag.embeddings import _embedding_model
+
+logger = logging.getLogger(__name__)
+
+
+class LiveCaseCreate(BaseModel):
+    asset_id: str = Field(default="F-12", pattern=r"^[FT]-[0-9]{2}$")
+
+
+class LiveCaseReview(BaseModel):
+    generation: int = Field(ge=1)
+    decision: str = Field(pattern=r"^(request_evidence|accept_recommendation|reject_recommendation)$")
 
 
 class ChatRequest(BaseModel):
@@ -28,6 +48,17 @@ class SearchRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=8, max_length=256)
+
+
+class VerifyEmailRequest(BaseModel):
+    challenge_id: str = Field(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class AccountDeleteRequest(BaseModel):
+    model_config = {'extra': 'forbid'}
+    password: str = Field(min_length=8, max_length=256)
+    confirmation: str = Field(pattern=r'^DELETE$')
 
 
 class ComplaintCreate(BaseModel):
@@ -87,17 +118,49 @@ def create_app() -> FastAPI:
     store.add(Chunk("OUT-001", "Outage procedure", "2026.1", "2026-03-01", "page 2", "Only authorised staff may approve switching, dispatch, public communication, or restoration confirmation.", "outage-procedure"))
     store.add(Chunk("COMMS-001", "Communication guidelines", "2026.1", "2026-03-05", "page 1", "Use masked personal information and label drafts; do not claim an unverified restoration.", "communication"))
     data_service = create_data_service()
-    coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
-    auth = AuthService()
+    email_verification = EmailVerification()
+    auth = AuthService(email_verification_required=email_verification.enabled)
     operations = OperationsStore()
+    if hasattr(data_service, 'analytics'):
+        operations.service_registry = {row['service_id']: {**row, 'mapping_source': 'synthetic-service-record'} for row in data_service.analytics.bundle['services']}
     workspace = WorkspaceStore(operations=operations)
+    operations.service_registry.update(workspace.connection_registry())
     if hasattr(data_service, 'analytics'):
         from .integration import IntegratedData, seed_operational_reports
         seed_operational_reports(operations, data_service.analytics)
         data_service = IntegratedData(data_service.analytics, operations, workspace)
-        coordinator = CoordinatorAgent(store, RestrictedToolRegistry(data_service=data_service))
-    app = FastAPI(title="GridSense AI Assistant", version="0.1.0")
-    app.state.store, app.state.coordinator = store, coordinator
+    else:
+        from .operational_data import OperationalEvidence
+        data_service = OperationalEvidence(data_service, operations, workspace)
+    from .central_evidence import evidence_chunks
+    from .workbook_data import WorkbookData
+    workbook_data = WorkbookData(os.getenv('GRID_SENSE_WORKBOOK_DB'))
+    store.source_fingerprint = lambda: workbook_data.report().get('sha256')
+    def central_evidence(query, role):
+        if 'workbook:' in query.casefold():
+            return workbook_data.evidence(query, role)
+        return evidence_chunks(query, role, data_service)
+    store.evidence_provider = central_evidence
+    engine = RAGEngine(store, RestrictedToolRegistry(data_service=data_service, workbook=workbook_data))
+    workflow = CaseWorkflow(engine, operations, workspace, store)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        if os.getenv('GRID_SENSE_DEMO_WARMUP', '1') == '1':
+            logger.info('Warming local RAG and complaint embeddings before startup completes')
+            app.state.rag_warmup = await run_in_threadpool(engine.warm_demo)
+            logger.info('Local RAG startup warmup: %s', app.state.rag_warmup)
+        if os.getenv('GRID_SENSE_EMBEDDING_REQUIRED') == '1':
+            if await run_in_threadpool(_embedding_model) is None:
+                raise RuntimeError('Local embedding model is required but unavailable')
+        workflow.start()
+        yield
+        await run_in_threadpool(workflow.close)
+
+    app = FastAPI(title="GridSense AI Assistant", version="0.2.0", lifespan=lifespan)
+    app.state.workflow = workflow
+    app.state.rag_warmup = {'status': 'disabled' if os.getenv('GRID_SENSE_DEMO_WARMUP', '1') != '1' else 'pending'}
+    app.state.store, app.state.rag_engine = store, engine
     app.state.auth, app.state.operations = auth, operations
     app.state.workspace = workspace
 
@@ -139,14 +202,62 @@ def create_app() -> FastAPI:
 
     def audit(user: dict, action: str, outcome: str, target: str | None = None, details: dict | None = None) -> None:
         operations.add_audit(user, action, outcome, target, details)
+        workflow.notify()
 
     def ml_authorize(request: Request):
         # Synthetic ML is decision support.  It is readable by authenticated
         # staff, but never by an unauthenticated standalone caller when mounted.
         return authorized(request, "admin", "manager", "engineer")
 
+    from .service_desk import create_router as create_service_desk_router
+    app.include_router(create_service_desk_router(authorized, operations, workspace, engine, workbook_data, auth, audit))
+    app.state.workbook_data = workbook_data
+
+    @app.get('/api/datasets/workbook')
+    def workbook_report(request: Request):
+        authorized(request, 'admin','manager','engineer','support')
+        return workbook_data.report()
+
+    @app.post('/api/datasets/workbook')
+    async def import_workbook(request: Request, file: UploadFile = File(...)):
+        user = authorized(request, 'admin')
+        content = await file.read(25 * 1024 * 1024 + 1)
+        try:
+            report = await run_in_threadpool(workbook_data.import_bytes, content, file.filename or 'dataset.xlsx')
+        except (ValueError, OSError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        audit(user, 'workbook.import', 'success', report['sha256'])
+        return report
+
+    @app.get('/api/datasets/workbook/areas')
+    def workbook_areas(request: Request):
+        authorized(request, 'admin','manager','engineer','support')
+        return workbook_data.areas()
+
+    @app.get('/api/datasets/workbook/forecast/{asset_id}')
+    def workbook_forecast(asset_id: str, request: Request):
+        authorized(request, 'admin','manager','engineer')
+        try:
+            return {**workbook_data.forecast(asset_id), 'weather_forecast': workbook_data.weather(asset_id)}
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
     @app.get("/health")
-    def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "data_service": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session"}
+    def health(): return {"status": "ok", "mode": "local-deterministic", "provider": "optional", "embedding_model": os.getenv('GRID_SENSE_EMBEDDING_MODEL') or None, "rag_warmup": app.state.rag_warmup, "central_rag": "hybrid policy and structured evidence", "orchestration": "LangGraph", "vector_store": "Qdrant local", "specialist_agents": ["demand_network", "consumer_field"], "data_service": type(getattr(data_service, "data", data_service)).__name__, "evidence_adapter": type(data_service).__name__, "supported_uploads": sorted(store.allowed), "operations_auth": "local-session", "deployment_ready": False, "deployment_scope": "synthetic single-host demonstration"}
+
+    def complete_sign_in(user: dict, response: Response):
+        try:
+            token, expires = auth.create_session(user)
+        except ValueError as exc:
+            raise HTTPException(401, 'Account is not active') from exc
+        csrf = secrets.token_urlsafe(24)
+        response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
+        response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
+        audit(user, "auth.login", "success")
+        profile = auth.profile(user)
+        profile["session_expires_at"] = expires.isoformat()
+        profile["csrf_required"] = True
+        return profile
 
     @app.post("/api/auth/login")
     def login(payload: LoginRequest, response: Response, http_request: Request):
@@ -158,15 +269,20 @@ def create_app() -> FastAPI:
             auth.record_failure(payload.username, client_key)
             raise HTTPException(status_code=401, detail="Invalid credentials")
         auth.record_success(payload.username, client_key)
-        token, expires = auth.create_session(user)
-        csrf = secrets.token_urlsafe(24)
-        response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
-        response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=os.getenv("GRID_SENSE_COOKIE_SECURE", "0") == "1", samesite="lax", max_age=8 * 60 * 60, path="/")
-        audit(user, "auth.login", "success")
-        profile = auth.profile(user)
-        profile["session_expires_at"] = expires.isoformat()
-        profile["csrf_required"] = True
-        return profile
+        if email_verification.enabled:
+            challenge = email_verification.start(user['username'], user['email'])
+            return JSONResponse(challenge, status_code=202)
+        return complete_sign_in(user, response)
+
+    @app.post("/api/auth/verify-email")
+    def verify_email(payload: VerifyEmailRequest, response: Response):
+        if not email_verification.enabled:
+            raise HTTPException(404, 'Email verification is disabled')
+        username = email_verification.consume(payload.challenge_id, payload.code)
+        user = auth.users.get(username)
+        if not user or user['status'] != 'active':
+            raise HTTPException(400, 'Invalid or expired verification code. Try again or start a new sign-in.')
+        return complete_sign_in(user, response)
 
     @app.post("/api/auth/logout", status_code=204)
     def logout(request: Request, response: Response):
@@ -181,6 +297,21 @@ def create_app() -> FastAPI:
     @app.get("/api/auth/me")
     def me(request: Request):
         return auth.profile(current_user(request))
+
+    @app.delete('/api/auth/account', status_code=204)
+    def delete_own_account(payload: AccountDeleteRequest, request: Request, response: Response):
+        user = current_user(request)
+        client_key = request.client.host if request.client else 'unknown'
+        throttle_key = 'account-delete:' + user['username']
+        if auth.rate_limited(throttle_key, client_key):
+            raise HTTPException(429, 'Too many password attempts; try again in one minute')
+        if not auth.delete_account(user['id'], payload.password):
+            auth.record_failure(throttle_key, client_key)
+            raise HTTPException(401, 'Current password is incorrect')
+        auth.record_success(throttle_key, client_key)
+        audit(user, 'auth.account.deleted', 'success', user['id'])
+        response.delete_cookie(SESSION_COOKIE, path='/')
+        response.delete_cookie(CSRF_COOKIE, path='/')
 
     @app.get("/api/workspace")
     def workspace_snapshot(request: Request):
@@ -220,6 +351,16 @@ def create_app() -> FastAPI:
         audit(user, "complaints.search", "success", details={"query_present": bool(q)})
         return {"items": rows, "count": len(rows), "query": q, "pii": "masked"}
 
+    @app.get("/api/complaints/area-groups")
+    def complaint_area_groups(request: Request, window_hours: int = 72):
+        user = authorized(request, "admin", "manager", "support")
+        if not 1 <= window_hours <= 720:
+            raise HTTPException(422, "window_hours must be between 1 and 720")
+        from .area_groups import group_by_area
+        result = group_by_area(data_service.complaints(), window_hours)
+        audit(user, "complaints.area_groups", "success")
+        return result
+
     @app.get("/api/complaints/mine")
     def my_complaints(request: Request):
         user = authorized(request, 'consumer')
@@ -234,11 +375,43 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404, detail="Complaint not found")
         if user["role"] == "consumer" and complaint_id not in {item["id"] for item in operations.list_complaints(owner_id=user["id"])}:
             raise HTTPException(status_code=403, detail="Complaint is not owned by this consumer")
-        return complaint
+        return operations.consumer_view(complaint) if user['role'] == 'consumer' else complaint
+
+    @app.get("/api/complaints/{complaint_id}/timeline")
+    def complaint_timeline(complaint_id: str, request: Request):
+        user = authorized(request, 'admin', 'manager', 'support', 'consumer')
+        complaint = operations.get_complaint(complaint_id)
+        if not complaint:
+            raise HTTPException(404, 'Complaint not found')
+        if user['role'] == 'consumer' and complaint_id not in {item['id'] for item in operations.list_complaints(owner_id=user['id'])}:
+            raise HTTPException(403, 'Complaint is not owned by this consumer')
+        events = [{'at': complaint['created_at'], 'stage': 'received', 'verified': True}]
+        if complaint.get('mapping_status'):
+            events.append({'at': complaint['created_at'], 'stage': 'location_checked',
+                           'verified': complaint['mapping_status'] == 'service_match',
+                           'result': complaint['mapping_status']})
+        for followup in complaint.get('consumer_followups', []):
+            events.append({'at': followup['at'], 'stage': 'consumer_followup', 'verified': False,
+                           'kind': followup['kind']})
+        for change in complaint.get('journey', {}).get('events', []):
+            events.append({'at': change['at'], 'stage': change['stage'], 'verified': change['stage'] == 'completion_approved'})
+        for confirmation in complaint.get('confirmation_history', []):
+            events.append({'at': confirmation['at'], 'stage': confirmation['state'],
+                           'verified': True, 'evidence_refs': confirmation['evidence_refs']})
+        events.sort(key=lambda item: item['at'])
+        return {'complaint_id': complaint_id, 'status': complaint['status'], 'events': events,
+                'outage_confirmed': complaint.get('confirmation_state') == 'confirmed_outage',
+                'restoration_confirmed': complaint.get('confirmation_state') == 'confirmed_restoration',
+                'public_message_sent': False}
 
     @app.post("/api/complaints")
     def create_complaint(payload: ComplaintCreate, request: Request):
         user = authorized(request, "consumer", "support", "admin", "manager")
+        operations.service_registry.update(workspace.connection_registry())
+        if user['role'] == 'consumer' and payload.service_number in operations.service_registry:
+            owned = {row['id'] for row in workspace.snapshot(user)['modules'][4]}
+            if payload.service_number not in owned:
+                raise HTTPException(403, 'Service connection is not assigned to this consumer')
         created = operations.create_complaint(user, payload.model_dump())
         audit(user, "complaint.create", "success", created["id"])
         return {**created, "sent": False, "public_message_sent": False}
@@ -375,24 +548,108 @@ def create_app() -> FastAPI:
         audit(user, "admin.audit.read", "success")
         return {"items": operations.audit, "count": len(operations.audit), "pii": "masked"}
 
+    @app.post('/api/cases', status_code=202)
+    def create_live_case(payload: LiveCaseCreate, request: Request):
+        user = authorized(request, 'admin', 'manager')
+        try:
+            if not data_service.capacity(payload.asset_id).get('verified_data'):
+                raise ValueError('Missing capacity')
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(422, 'Unknown canonical network asset') from exc
+        question = f'{payload.asset_id} forecast, low voltage complaints, field note and maintenance'
+        return workflow.create(question, payload.asset_id, user)
+
+    @app.get('/api/cases')
+    def live_cases(request: Request):
+        authorized(request, 'admin', 'manager')
+        return {'items': [{key: value for key, value in case.items() if key != 'result'} for case in workflow.list()]}
+
+    def existing_case(case_id):
+        try:
+            return workflow.get(case_id)
+        except KeyError as exc:
+            raise HTTPException(404, 'Case not found') from exc
+
+    @app.get('/api/cases/{case_id}')
+    def live_case(case_id: str, request: Request):
+        authorized(request, 'admin', 'manager')
+        return existing_case(case_id)
+
+    @app.get('/api/cases/{case_id}/events')
+    def live_case_events(case_id: str, request: Request, after: int = 0):
+        authorized(request, 'admin', 'manager')
+        existing_case(case_id)
+        if after < 0:
+            raise HTTPException(422, 'Cursor must be non-negative')
+        return {'items': workflow.events(case_id, after)}
+
+    @app.get('/api/cases/{case_id}/stream')
+    async def live_case_stream(case_id: str, request: Request, after: int = 0):
+        authorized(request, 'admin', 'manager')
+        existing_case(case_id)
+        try:
+            cursor = max(after, int(request.headers.get('last-event-id', '0')))
+            if cursor < 0:
+                raise ValueError()
+        except ValueError as exc:
+            raise HTTPException(422, 'Invalid event cursor') from exc
+
+        async def stream():
+            nonlocal cursor
+            while not await request.is_disconnected():
+                try:
+                    authorized(request, 'admin', 'manager')
+                except HTTPException:
+                    yield 'event: session_expired\ndata: {}\n\n'
+                    return
+                events = workflow.events(case_id, cursor)
+                for event in events:
+                    cursor = event['sequence']
+                    yield f"id: {cursor}\nevent: case_event\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+                if not events:
+                    yield ': heartbeat\n\n'
+                await asyncio.sleep(0.5)
+        return StreamingResponse(stream(), media_type='text/event-stream', headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store'})
+
+    @app.post('/api/cases/{case_id}/retry', status_code=202)
+    def retry_case(case_id: str, request: Request):
+        authorized(request, 'admin', 'manager')
+        existing_case(case_id)
+        workflow.retry(case_id)
+        return workflow.get(case_id)
+
+    @app.post('/api/cases/{case_id}/review')
+    def review_case(case_id: str, payload: LiveCaseReview, request: Request):
+        user = authorized(request, 'admin', 'manager')
+        existing_case(case_id)
+        try:
+            return workflow.review(case_id, payload.generation, payload.decision, user)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
     @app.post("/api/chat")
     def chat(request: ChatRequest, http_request: Request):
         user = authorized(http_request, "admin", "manager", "engineer", "support")
         try:
-            return coordinator.run(request.question, role_to_ai(user["role"]))
+            return engine.run(request.question, role_to_ai(user["role"]))
         except (KeyError, ValueError):
             raise HTTPException(422, 'Requested asset or forecast data unavailable')
 
     @app.post("/api/retrieval/search")
     def search(request: SearchRequest, http_request: Request):
-        authorized(http_request, "admin", "manager", "engineer", "support")
-        return store.search(request.query, request.top_k)
+        user = authorized(http_request, "admin", "manager", "engineer", "support")
+        return engine.retrieve(request.query, role_to_ai(user['role']), top_k=request.top_k)
 
     @app.post("/api/documents/upload")
     async def upload(http_request: Request, file: UploadFile = File(...)):
         authorized(http_request, "admin", "manager", "engineer")
-        try: chunks = store.ingest(file.filename or "upload", await file.read(store.max_bytes + 1))
+        content = await file.read(store.max_bytes + 1)
+        def ingest():
+            with workflow.source_lock:
+                return store.ingest(file.filename or "upload", content)
+        try: chunks = await run_in_threadpool(ingest)
         except IngestionError as exc: raise HTTPException(status_code=400, detail=str(exc)) from exc
+        workflow.notify()
         return {"source": file.filename, "chunks": len(chunks), "citations": [c.citation() for c in chunks], "trusted": False}
 
     try:
