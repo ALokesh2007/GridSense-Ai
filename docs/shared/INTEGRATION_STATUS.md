@@ -1,4 +1,8 @@
 # Integration status
+
+## Final integration update
+
+`feature/frontend-ml-rag` includes the frontend, ML/data, AI/RAG and latest backend operations branch (`8f07f72`). It runs the six authenticated dashboards against one FastAPI host and the canonical synthetic ML dataset. See `docs/agent-notes/ai-rag-agents.md` for startup, API examples, provider setup, tests and remaining production work. Earlier notes below describe intermediate states and are superseded by this update.
 Base commit: **62f89c48a40bfe9a1be08754deac526ad1138d58**. All available feature branches started from this fetched `main` commit.
 
 | Branch | PR / commit | Status | Blockers |

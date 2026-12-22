@@ -66,7 +66,7 @@ def network_cards(analytics):
                 uncertainty_pct=round(100*(x['peak']['upper_kva']-x['peak']['predicted_kva'])/a['rated_kva'],2),
                 peak_at=x['peak']['timestamp'], method='Ridge; synthetic stress assumptions', warnings=x['warnings']) for x in forecasts],
             risk=risk['classification'], factors=risk['contributing_factors'],
-            faults=[f"{e['event_id']} · {e['kind']} · {e['asset_id']} · {e['observed_at']} · {e['text']}" for e in events],
+            faults=[f"{e['event_id']} · {e['kind']} · {e['asset_id']} · {e['observed_at']} · {e.get('text') or e.get('status') or 'Recorded event'}" for e in events],
             first_expected_overload=risk['first_expected_overload'],
             history=[dict(observed_at=x['timestamp'], load_pct=round(100*x['load_kva']/a['rated_kva'],2)) for x in history['observations'][::3]],
             source=', '.join(f['evidence']), observed_at=f['observed']['timestamp'], verified_at=None,

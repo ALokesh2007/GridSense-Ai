@@ -1,61 +1,31 @@
-# AI RAG Agents branch notes
+# Integrated GridSense handoff
 
-- Base commit: `62f89c4` (main, synced with origin/main on 2026-12-22)
-- Branch: `feature/ai-rag-agents`
-- Owner: AI, retrieval and agent-workflow
-- Status: implementation complete on branch; PR pending
+Starting main commit: `62f89c4`. The integration branch `feature/frontend-ml-rag` contains the frontend, ML/data, AI/RAG and backend operations branches, including backend commit `8f07f72`. The backend chat's worktree was preserved.
 
-## Integrated branch update
+## Local demo
 
-This local branch now includes the fetched `feature/ml-data-integration`,
-`feature/frontend-dashboards` and `feature/backend-operations` work via
-integration commits. The backend operations contract is documented separately
-in `docs/agent-notes/backend-operations.md`.
+From the repository root in PowerShell run `python -m pip install -r requirements.txt`, then `./start-backend.ps1`. In another terminal run `cd frontend`, `npm ci`, `npm run dev`. Open `http://127.0.0.1:5173/`. The launcher uses the synthetic ML service and persistent SQLite files in `runtime/`; Vite proxies API requests to port 8002. Six local accounts are `admin`, `manager`, `engineer`, `technician`, `support`, `consumer`; each uses development password `grid-sense-local`. Replace these fixtures before exposing the app beyond a local demo. `runtime/` and `.env` are Git ignored.
 
-Combined verification: `OPENBLAS_NUM_THREADS=1 python -m pytest -q` — **89
-passed**; `cd frontend; npm test` — **18 passed**; `npm run lint` — passed;
-`npm run build` — passed with Vite 6.4.6. The ML branch's Windows SQLite
-fixture writer now closes read/write connections before replacement/cleanup;
-the import/reset test passes on Windows. Operations/auth is now mounted by the
-integrated host; its local-session and server-RBAC contract is documented in
-`docs/agent-notes/backend-operations.md`.
+The engineer dashboard shows F-12 with 1,850 connected consumers through four transformers, 82% typical peak and 108% predicted peak, with uncertainty, risk factors and backend what-if calculations. Support sees 26 synthetic low-voltage reports and conflicting asset evidence. Technicians record observations; managers review drafts and ask the cited assistant. Consumers submit and view only their own tickets. Admin can view users and audit events. All measurements and forecasts are synthetic.
 
-## Changed files
+## Implementation and files
 
-- `backend/app/main.py`: FastAPI chat, retrieval and upload contracts.
-- `backend/app/agents.py`: coordinator, demand/network agent and consumer/field agent.
-- `backend/app/tools.py`: server-side allow-listed tools with Pandas calculations and synthetic F-12 fixture.
-- `backend/app/data.py`: parameterised SQLite schema and named data services; no model SQL.
-- `backend/app/retrieval.py`: cited local retrieval and PDF/DOCX/TXT/CSV/XLSX ingestion.
-- `backend/app/matching.py`: English, Telugu and Romanised Telugu matching signal with no automatic cross-asset merge.
-- `backend/app/safety.py`: prompt-injection/action guard and PII masking.
-- `backend/app/provider.py`: optional Gemini REST adapter; no-key mode is default.
-- `backend/tests/test_ai_rag_agents.py`, `backend/tests/test_prompt_matrix.py`: safety, citations, restrictions, multilingual matching, stale/conflicting evidence, F-12 and 28 prompt cases.
-- `requirements.txt`, `.env.example`, `backend/README.md`.
+`backend/app/main.py` mounts operations, AI and ML APIs with server-side roles and CSRF protection. `backend/app/operations.py` supplies masked complaints, local sessions, persistent operational records, field observations, reviews and audit. `backend/app/integration.py` connects the canonical ML dataset to network cards, complaint workflow and agent tools. `backend/ml_data/` contains the synthetic dataset and Ridge forecasts. `backend/app/agents.py`, `tools.py`, `retrieval.py`, `matching.py`, `safety.py`, `provider.py` implement the coordinator, two specialists, restricted tools, cited retrieval, multilingual matching and optional Gemini. `frontend/src/` has six connected dashboards. `start-backend.ps1`, `.env.example`, `requirements.txt` and `frontend/vite.config.js` configure the demo.
+
+The coordinator invokes only relevant specialists. Demand/network can call load, capacity, forecast, weather, alerts and maintenance tools. Consumer/field can call complaints, location mapping, field evidence, draft update and inspection priorities. Cross-agent tool calls are rejected in server code. User roles restrict agents and endpoints separately. Numerical answers use named services and Pandas; no free-form model SQL is accepted. Responses distinguish fixture observations, calculations, predictions and draft recommendations. Conflicting, stale, missing or instruction-like evidence requires staff review. English, Telugu and Romanised Telugu wording gives a limited candidate signal; asset and location checks prevent automatic merges. It is not a general translation model.
 
 ## API contracts
 
-`POST /api/chat` accepts `{"question":"...","role":"operator"}` and returns `answer`, `route`, `evidence`, `agent_results`, `conflicts`, `staff_review_required`, `safety_reasons`, `mode`, and `limitations`.
+`POST /api/auth/login` with `{"username":"engineer","password":"grid-sense-local"}` sets an HttpOnly session cookie and readable CSRF cookie. Send `X-CSRF-Token` with that cookie value on later POST requests. The React client handles this. `GET /api/auth/me` returns the server role. `GET /api/complaints/mine` is consumer only. `POST /api/chat` with `{"question":"F-12 forecast complaints and field evidence"}` returns `answer`, `route`, `evidence`, `agent_results`, `conflicts`, `staff_review_required`, `tool_permissions`, `mode` and `limitations`. A client-supplied role cannot elevate access. `POST /api/retrieval/search` with `{"query":"operating limits","top_k":5}` returns source ID, title, version, date and page/row when available. `POST /api/documents/upload` accepts multipart `file` for PDF, DOCX, TXT, CSV or XLSX up to 10 MB. Uploaded source version/date remain unknown and text stays untrusted. Scanned PDFs without text, encrypted documents, images, PPT and other types are unsupported. `GET /api/ml/forecast/F-12?horizon=24h` and `POST /api/ml/what-if` with `{"asset_id":"F-12","unavailable_assets":["T-04"]}` are protected technical routes. See `docs/shared/API_CONTRACTS.md` for operations routes.
 
-`POST /api/retrieval/search` accepts `{"query":"...","top_k":5}` and returns `results` with source ID, title, version, effective date, page/row and citation, plus stale/conflict review state.
+Uploaded text cannot change permissions, switch equipment, dispatch, send messages or claim restoration. Common personal identifiers are masked. Confirmation endpoints require authorised staff and attested evidence references; these are staff assertions in the synthetic demo, not independent physical verification.
 
-`POST /api/documents/upload` accepts one multipart `file`; supported types are PDF, DOCX, TXT, CSV and XLSX, maximum 10 MB. It returns chunk count and citations. Uploaded content is untrusted and `trusted: false`.
+## Optional provider
 
-## Verification
+The default `GRID_SENSE_LLM_PROVIDER=none` runs without a key, paid provider or vector database. For Gemini, create a key at https://aistudio.google.com/apikey, copy `.env.example` to `.env`, set `GRID_SENSE_LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, and `GEMINI_MODEL` to an available model ID shown in AI Studio. Keep `.env` local. The model may only suggest a retrieved source ID; it cannot replace the deterministic answer or review decision. ChatGPT Plus does not provide a Gemini or OpenAI API key. A missing or invalid key, unavailable model, exhausted quota or connectivity failure produces a provider error and local fallback. Unset the provider to run without it. The live provider was not tested with a real key.
 
-Command: `python -m pytest -q`
+## Verification and limits
 
-Result: **38 passed** on 2026-12-22. This covers no-key local operation, citations, restricted tool access, SQLite/Pandas calculations, 24h/7d/30d forecasts, Telugu/Romanised Telugu matching, similar text at different assets, stale/conflicting rules, prompt injection, false restoration claims, PII masking, unsupported uploads, optional-provider fallback, and all 28 prompt cases.
+The combined tests cover no-key mode, citations, three-agent routing and restrictions, Telugu matching, different-location non-merges, stale/conflicting rules, prompt injection, unauthorised switching, false restoration, six-role RBAC, CSRF, complaint/field/review workflow and ML forecasts. On the final backend merge, `python -m pytest -q --tb=short` ran **94 passed, 1 failed** due to an event without a text field in network cards. The renderer was fixed and the affected integrated module was rerun: **4 passed**. Frontend lint and build passed; `npm test` ran **18 passed**. Run `$env:OPENBLAS_NUM_THREADS='1'; python -m pytest -q` at the root, then `cd frontend; npm run lint; npm run build; npm test`. Browser smoke `python tests/connected_smoke.py` requires Edge, Playwright and both services; all six connected role flows passed before the final backend merge.
 
-## Provider setup
-
-The demo runs without a key. To optionally use Gemini, create a key at `https://aistudio.google.com/apikey`, copy `.env.example` to `.env`, set `GRID_SENSE_LLM_PROVIDER=gemini` and `GEMINI_API_KEY=...` locally, and never commit `.env`. ChatGPT Plus does not automatically provide a Gemini/API key. Missing or invalid keys, quota (`429`) and connectivity errors produce actionable messages; unset the provider to return to local mode.
-
-## Limitations and integration
-
-Data in this branch is synthetic and not live telemetry. The integrated host
-enforces server-side session/RBAC checks for AI/RAG access; agent tool
-permissions and operational draft-only safety remain in place. The supplied
-problem-statement images were not present in the checkout, so this
-implementation follows the repository's written PS03 context and shared
-contracts.
+This is a local synthetic demonstration, not a production utility system. Enterprise identity, live data, calibrated outage probability, OCR, broader Telugu coverage, independent restoration verification, actual dispatch/messaging integrations and some P1/P2 management/reporting features in the supplied checklist remain incomplete.
