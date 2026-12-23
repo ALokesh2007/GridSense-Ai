@@ -1,3 +1,4 @@
+from browser_env import BASE
 """Viewer interaction against isolated SQLite files; does not change demo records."""
 import sys,json,sqlite3,tempfile
 from contextlib import closing
@@ -35,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix='gridsense-explorer-') as directory:
             else:value=inspector.sample(parts[4],parts[5],int(query.get('offset',['0'])[0]),int(query.get('limit',['20'])[0]))
             route.fulfill(json=value)
         page.route('**/api/admin/storage**',storage)
-        page.goto('http://127.0.0.1:5173/')
+        page.goto(BASE + '/#admin')
         page.get_by_role('button',name='Database explorer',exact=True).first.click()
         dialog=page.get_by_role('dialog',name='Database explorer',exact=True)
         expect(dialog.get_by_role('heading',name='How GridSense stores data')).to_be_visible()

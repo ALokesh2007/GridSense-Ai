@@ -1,6 +1,6 @@
 # GridSense-Ai
 
-The Kinetiq React/TypeScript frontend is at `http://127.0.0.1:5173/`. Open **Service desk** to use the authenticated complaint workflow and workbook forecasts. The F-12 evidence desk uses the same local FastAPI backend.
+Open `http://127.0.0.1:5173/` for the authenticated **GridSense investigation desk**. Sign in with an existing account, select an asset and open an investigation. Case-specific buttons check load risk, related complaints, dated rules and English/Telugu update drafts using backend RAG and the specialist agents. New evidence updates saved findings through a live stream. Open **Service desk** for field follow-up, completion evidence and workbook forecasts. See the [connected investigation guide](docs/agent-notes/connected-investigation.md) for the desktop demo, permissions and test results.
 
 The [admin dashboard](http://127.0.0.1:5173/#admin) includes the A1 load forecast chatbot. The chatbot defaults to the imported electricity workbook. Pick an asset from the register or import a replacement workbook on the dashboard. A1 computes 24-hour, 7-day, and 30-day forecasts and cites the data used. The response names the cloud provider or identifies the local fallback. Select **PS03 scripted sample** to run the F-12 demonstration. Workbook forecasts report peak days, and transformer capacity risk requires comparable load and rating units.
 

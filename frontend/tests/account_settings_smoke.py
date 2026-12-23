@@ -1,3 +1,4 @@
+from browser_env import BASE
 """Settings confirmation UI, using mocked account APIs so no real account is deleted."""
 from playwright.sync_api import sync_playwright, expect
 import json
@@ -6,13 +7,13 @@ with sync_playwright() as p:
     browser=p.chromium.launch(channel='msedge',headless=True)
     page=browser.new_page(viewport={'width':1280,'height':900})
     deleted=[]
-    page.route('**/api/auth/me',lambda route:route.fulfill(json={'id':'USR-settings-test','username':'settings-test','masked_name':'T***','role':'manager','status':'active'}))
+    page.route('**/api/auth/me',lambda route:route.fulfill(json={'id':'USR-settings-test','username':'settings-test','masked_name':'T***','role':'admin','status':'active'}))
     page.route('**/api/workspace',lambda route:route.fulfill(json={'modules':[[] for _ in range(14)],'versions':{},'source':'browser fixture','updated_at':None}))
     def reject_delete(route):
         deleted.append(json.loads(route.request.post_data))
         route.fulfill(status=401,json={'detail':'Current password is incorrect'})
     page.route('**/api/auth/account',reject_delete)
-    page.goto('http://127.0.0.1:5173/')
+    page.goto(BASE + '/#admin')
     page.get_by_role('button',name='Settings',exact=True).first.click()
     dialog=page.get_by_role('dialog',name='Settings',exact=True)
     expect(dialog.get_by_role('heading',name='Delete account',exact=True)).to_be_visible()

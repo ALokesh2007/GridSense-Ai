@@ -1,3 +1,4 @@
+import { CaseActionPicker } from './CaseActions'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Entry, Log } from './ManagementData'
 import { action, button, Glyph, input, surface, title } from './ManagerCentre'
@@ -61,7 +62,7 @@ export default function EngineerCentre({workspace,logs,update,exit}:{workspace:E
           <h1 ref={heading} tabIndex={-1} className="mt-3 font-display text-[clamp(2rem,5vw,3.65rem)] leading-[.98] tracking-[-.055em]">{current?.title??'Engineering Reports & Analytics'}</h1>
           <p className="mt-2 max-w-3xl text-sm font-semibold sm:text-base">{page===0?intro:'Review sample records within your engineering assignment.'}</p>
           <div className="mt-4"><EngineerIdentity engineer={engineer} manager={manager}/></div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-muted">Assignment-scoped preview, not security enforcement. Edits reset on reload.</p><button type="button" className={action} onClick={()=>setDialog('assistant')} aria-haspopup="dialog"><Glyph name="search" size={16}/> Engineering Intelligence</button></div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-muted">Assigned records with backend role checks. Review evidence before action.</p><button type="button" className={action} onClick={()=>setDialog('assistant')} aria-haspopup="dialog"><Glyph name="search" size={16}/> Case checks</button></div>
         </section>
         {notice&&<p role="status" className="rounded-xl bg-sector-green p-3 text-sm font-bold">{notice}</p>}
         {page===0?<Overview rows={rows} alerts={alerts} go={go} assistant={()=>setDialog('assistant')} showAlerts={()=>setDialog('alerts')}/>:page===12?<EngineerReports rows={rows} go={go}/>:<EngineerWorkbench key={page} page={page} rows={rows} record={active&&selected?{i:selected.i,row:active}:null} engineer={engineer} go={go} closeRecord={()=>setSelected(null)} write={write}/>}
@@ -70,7 +71,7 @@ export default function EngineerCentre({workspace,logs,update,exit}:{workspace:E
     {dialog==='nav'&&<EngineerDialog heading="Engineer modules" drawer close={()=>setDialog(null)}>{nav}<button type="button" className={`${button} mt-2 w-full`} onClick={()=>go(12)}><Glyph name="chart"/> Reports & analytics</button><button type="button" className={`${button} mt-2 w-full`} onClick={exit}>Return to Admin</button></EngineerDialog>}
     {dialog==='alerts'&&<EngineerDialog heading="Engineering notifications" close={()=>setDialog(null)}><button type="button" className={action} onClick={()=>setRead(alerts.map(item=>item.key))}>Mark all as read</button><div className="mt-3"><AlertList alerts={alerts} read={read} go={item=>{setRead(prev=>[...prev,item.key]);go(item.i,item.id)}}/></div></EngineerDialog>}
     {dialog==='profile'&&<EngineerDialog heading="Engineer profile" close={()=>setDialog(null)}><EngineerIdentity engineer={engineer} manager={manager}/><button type="button" onClick={exit} className={`${button} mt-3`}>Leave demo workspace</button></EngineerDialog>}
-    {dialog==='assistant'&&<EngineerDialog heading="Kinetiq Engineering Intelligence" close={()=>setDialog(null)}><Assistant rows={rows} go={go}/></EngineerDialog>}
+    {dialog==='assistant'&&<EngineerDialog heading="Case checks" close={()=>setDialog(null)}><Assistant/></EngineerDialog>}
   </main>
 }
 
@@ -101,7 +102,7 @@ function Overview({rows,alerts,go,assistant,showAlerts}:{rows:Entry[][];alerts:A
   const statuses:[string,number][]=[['Normal network operations',network.filter(row=>row.status==='Operational').length],['High feeder load',rows[5].filter(row=>row.status==='High load').length],['Transformer overload scenarios',rows[6].filter(alertRisk).length],['Potential repeated fault reports',rows[3].filter(row=>relatedReports(row,rows).length).length],['Pending technical investigations',rows[3].filter(isOpen).length],['Maintenance required / underway',network.filter(row=>/maintenance|attention required/i.test(row.status)).length]]
   return <><EngineeringMetrics items={metrics(0,rows)} go={go}/><div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"><EngineeringMap rows={rows} go={go}/><section className={surface}><h2 className={title}>Engineering status</h2><p className={note}>Counts from assigned sample records.</p><dl className="mt-3 divide-y divide-sector-charcoal/10">{statuses.map(([label,value],n)=><div key={label} className="flex min-h-11 items-center gap-2 py-1 text-sm"><span className={`size-2.5 shrink-0 rounded-full ${colors[n%4]}`}/><dt className="flex-1 font-bold">{label}</dt><dd className="font-display text-xl">{value}</dd></div>)}</dl></section></div>
     <div className="grid gap-3 lg:grid-cols-2"><section className={surface}><div className="flex flex-wrap items-center justify-between gap-2"><h2 className={title}>Recent activities</h2><button type="button" className={button} onClick={showAlerts}>All notifications</button></div><AlertList alerts={alerts.slice(0,6)} go={item=>go(item.i,item.id)}/></section>
-      <section className={`${surface} bg-gradient-to-br from-white to-sector-sky`}><span className="rounded-full bg-sector-yellow px-3 py-1 text-xs font-extrabold">RULE-BASED · NOT AI</span><h2 className={`${title} mt-2`}>Kinetiq Engineering Intelligence</h2><p className="mt-2 text-sm font-semibold">{network.filter(alertRisk).length} modeled capacity alerts · {rows[3].filter(isOpen).length} open consumer reports.</p><p className="mt-2 text-sm">Compare sample ratings, reported conditions, and linked field evidence before escalating. No outages or restorations are verified by this tool.</p><button type="button" className={`${action} mt-3`} onClick={assistant}>Open engineering assistant</button></section></div></>
+      <section className={`${surface} bg-gradient-to-br from-white to-sector-sky`}><span className="rounded-full bg-sector-yellow px-3 py-1 text-xs font-extrabold">CITED CASE CHECKS</span><h2 className={`${title} mt-2`}>Case checks</h2><p className="mt-2 text-sm font-semibold">{network.filter(alertRisk).length} modeled capacity alerts · {rows[3].filter(isOpen).length} open consumer reports.</p><p className="mt-2 text-sm">Compare sample ratings, reported conditions, and linked field evidence before escalating. No outages or restorations are verified by this tool.</p><button type="button" className={`${action} mt-3`} onClick={assistant}>Check a case</button></section></div></>
 }
 
 export function EngineeringMap({rows,go,mode=0}:{rows:Entry[][];go:Open;mode?:number}) {
@@ -122,17 +123,6 @@ export function EngineeringMap({rows,go,mode=0}:{rows:Entry[][];go:Open;mode?:nu
   </section>
 }
 
-function Assistant({rows,go}:{rows:Entry[][];go:Open}) {
-  const [text,setText]=useState('')
-  const [request,setRequest]=useState('')
-  const all=[5,6,3,8].flatMap(i=>rows[i].map(row=>({i,row})))
-  const terms=request.toLowerCase()
-  const ids:string[]=terms.match(/\b(?:fdr|trf|cmp|ins)-\w+\b/g)??[]
-  const exact=all.filter(({row})=>ids.includes(row.id.toLowerCase())||terms.includes(row.name.toLowerCase()))
-  const selected=(ids.length||exact.length?exact:/transformer|overload/i.test(terms)?all.filter(({i})=>i===6):/feeder|load/i.test(terms)?all.filter(({i})=>i===5):/fault|complaint|voltage/i.test(terms)?all.filter(({i})=>i===3):/maintenance|inspection|report/i.test(terms)?all.filter(({i})=>i===8):[]).slice(0,5)
-  return <><span className="rounded-full bg-sector-yellow px-3 py-1 text-xs font-extrabold">RULE-BASED PREVIEW · NO AI SERVICE</span><p className={`${note} mt-3`}>Retrieves assigned sample records by ID, asset type, or topic. It cannot control equipment, verify faults, or make safety decisions.</p>
-    <form className="mt-3 flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();setRequest(text.trim())}}><input className={`${input} flex-1 basis-56`} required placeholder="Ask about an asset or investigation" aria-label="Ask Engineering Intelligence" value={text} onChange={e=>setText(e.target.value)}/><button className={action} type="submit">Review records</button></form>
-    <div className="mt-2 flex flex-wrap gap-1">{[...(rows[6][0]?[`Review load for ${rows[6][0].id}`]:[]),'Summarize technical complaints','Compare inspection reports'].map(value=><button key={value} type="button" className={button} onClick={()=>{setText(value);setRequest(value)}}>{value}</button>)}</div>
-    {request&&<div className="mt-3 space-y-2" role="status">{selected.length?selected.map(({i,row})=>{const asset=i===3?byAsset(rows,row.transformer||row.feeder):undefined;return <div key={row.id} className="rounded-xl bg-sector-ivory p-3 text-sm"><h3 className="font-extrabold">{row.id} · {row.name}</h3><p className="mt-1"><strong>Sample record:</strong> {i===5||i===6?`Load ${number(row.load)} of ${number(row.rating)} ${i===5?'MW':'kVA'}; historical peak ${number(row.peak)}.`:i===3?`${row.status}. ${relatedReports(row,rows).length} other reports match the asset, area, and date.${asset?` Scoped asset: ${asset.id}.`:''}`:`${row.status}. ${row.evidence?'Field notes are recorded.':'No field notes are recorded.'}`}</p><p className="mt-1"><strong>Suggested review:</strong> {i===5||i===6?`${risk(row)} scenario risk. Compare the sample peak to rating, and verify the underlying measurements before escalation.`:i===3?'Check linked inspections and field evidence. Matching text or location does not prove an outage.':'Compare field observations, measurements, and asset history before submitting a recommendation.'}</p><button className={`${button} mt-2 bg-white`} type="button" onClick={()=>go(i,row.id)}>Open source record</button></div>}):<p className="rounded-xl bg-sector-ivory p-3 text-sm">No assigned records match. Try a listed asset ID or one of the suggested topics.</p>}</div>}
-  </>
+function Assistant() {
+  return <CaseActionPicker/>
 }

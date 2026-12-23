@@ -1,3 +1,4 @@
+import { CaseActionPicker } from './CaseActions'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Entry, Log } from './ManagementData'
 import { action, button, Glyph, input, surface, title } from './ManagerCentre'
@@ -64,7 +65,7 @@ export default function CustomerSupport({workspace,logs,update,exit}:{workspace:
           <h1 ref={h} tabIndex={-1} className="mt-3 font-display text-[clamp(2.1rem,5vw,3.65rem)] leading-[.98] tracking-[-.055em]">{current[2]}</h1>
           <p className="mt-2 max-w-3xl text-sm font-semibold sm:text-base">{page==='overview'?subtitle:'Work with masked sample records within the support team’s assigned service areas.'}</p>
           {page==='overview'&&<Profile/>}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-muted">SQLite planning records and server role checks. No live utility feed or outgoing messages.</p><button className={action} type="button" onClick={()=>setPanel('assistant')} aria-haspopup="dialog"><Glyph name="search" size={16}/> Customer Support Assistant</button></div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-muted">SQLite planning records and server role checks. No live utility feed or outgoing messages.</p><button className={action} type="button" onClick={()=>setPanel('assistant')} aria-haspopup="dialog"><Glyph name="search" size={16}/> Check a complaint</button></div>
         </section>
         {notice&&<p role="status" className="rounded-xl bg-sector-green p-3 text-sm font-bold">{notice}</p>}
         {page==='overview'&&<Overview complaints={complaints} workspace={workspace} go={go} register={()=>register()}/>}
@@ -80,7 +81,7 @@ export default function CustomerSupport({workspace,logs,update,exit}:{workspace:
     {panel==='nav'&&<Dialog heading="Customer Support modules" drawer close={()=>setPanel(null)}>{nav}<button className={`${button} mt-3 w-full`} onClick={exit} type="button">Return to Admin</button></Dialog>}
     {panel==='alerts'&&<Dialog heading="Customer Support notifications" close={()=>setPanel(null)}><button className={action} type="button" onClick={()=>setRead(alerts.map(item=>item.key))}>Mark all as read</button><div className="mt-3"><Alerts alerts={alerts} read={read} open={openAlert}/></div></Dialog>}
     {panel==='profile'&&<Dialog heading="Customer Support profile" close={()=>setPanel(null)}><Profile/><button className={`${button} mt-3`} type="button" onClick={exit}>Leave demo workspace</button></Dialog>}
-    {panel==='assistant'&&<Dialog heading="Kinetiq Customer Support AI" close={()=>setPanel(null)}><Assistant rows={complaints} workspace={workspace} go={go}/></Dialog>}
+    {panel==='assistant'&&<Dialog heading="Complaint checks" close={()=>setPanel(null)}><Assistant/></Dialog>}
     {workflow&&<FollowUp workflow={workflow} close={()=>setWorkflow(null)} save={(next,message)=>{write(3,next,message);setWorkflow(null)}}/>}
   </main>
 }
@@ -247,17 +248,6 @@ function Communications({row,complaints,alerts,read,markAll,openAlert,workspace,
   </>
 }
 
-function Assistant({rows,workspace,go}:{rows:Entry[];workspace:Entry[][];go:Navigate}) {
-  const example='Ma village lo current ledu, morning nunchi problem undi.'
-  const [text,setText]=useState('')
-  const [question,setQuestion]=useState('')
-  const id=question.match(/\bCMP-[A-Z0-9]+\b/i)?.[0].toUpperCase()
-  const item=rows.find(row=>row.id===id)
-  const prediction=interpret(item?.description||item?.category||question)
-  const similar=item?related(item,rows):rows.filter(row=>displayCategory(row)===prediction.category)
-  const team=item?assignment(item,workspace):undefined
-  return <><span className="rounded-full bg-sector-yellow px-3 py-1 text-xs font-extrabold">RULE-BASED PREVIEW · NO AI SERVICE</span><p className={`${note} mt-3`}>Matches known English, Telugu and Romanised Telugu phrases or an assigned complaint ID. Review original submissions; this is not full translation or outage verification.</p>
-    <form onSubmit={e=>{e.preventDefault();setQuestion(text.trim())}}><label className="mt-3 block text-sm font-bold">Complaint text or complaint ID<textarea className={`${input} mt-1 py-2 font-['Manrope','Noto_Sans_Telugu',sans-serif]`} required rows={3} maxLength={600} value={text} onChange={e=>setText(e.target.value)}/></label><div className="mt-2 flex flex-wrap gap-2"><button type="submit" className={action}>Review wording</button><button type="button" className={button} onClick={()=>{setText(example);setQuestion(example)}}>Try Romanised Telugu example</button></div></form>
-    {question&&<div className="mt-3 rounded-xl bg-sector-ivory p-3 text-sm" role="status">{id&&!item?<p>No assigned complaint matches that ID.</p>:<><h3 className="font-extrabold">Suggested interpretation</h3><p className="mt-1">{prediction.summary}</p><p className="mt-1"><strong>Suggested category:</strong> {prediction.category}. {item&&urgent(item,rows)?'Review the priority promptly.':'Assess priority using evidence and critical-service impact.'}</p><p className="mt-1"><strong>Routing:</strong> {team?`${team.id} · ${team.division}`:'Confirm the service and location before recommending a team.'}{item?.feeder?` Sample feeder ${item.feeder}.`:''}{item?.transformer?` Sample transformer ${item.transformer}.`:''}</p><p className="mt-2 text-muted">{item?'Linked history is available on the complaint.':'Category matches are not evidence of duplicates.'} Never merge records or confirm an outage based on a text match.</p><div className="mt-2 flex flex-wrap gap-2">{[...(item?[item]:[]),...similar.slice(0,4)].map(row=><button className={button} key={row.id} type="button" onClick={()=>go('tracking',row.id)}>{row.id}</button>)}</div></>}</div>}
-  </>
+function Assistant() {
+  return <CaseActionPicker/>
 }

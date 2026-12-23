@@ -247,6 +247,9 @@ def create_app() -> FastAPI:
     app.include_router(create_service_desk_router(authorized, operations, workspace, engine, workbook_data, auth, audit))
     app.state.workbook_data = workbook_data
 
+    from .investigation_actions import create_router as create_investigation_router
+    app.include_router(create_investigation_router(authorized, engine, operations, data_service, workflow))
+
     @app.get('/api/datasets/workbook')
     def workbook_report(request: Request):
         authorized(request, 'admin','manager','engineer','support')
