@@ -1,3 +1,4 @@
+import { DatabaseExplorerButton } from './supplied/DatabaseExplorer'
 import { AccountSettingsButton } from './supplied/AccountSettings'
 import { useEffect, useState } from 'react'
 import {
@@ -467,7 +468,7 @@ export default function App() {
               </>
             ) : (
               <>
-                <Badge tone="success">Authorised session</Badge><AccountSettingsButton/>
+                <Badge tone="success">Authorised session</Badge>{role==='admin'&&<DatabaseExplorerButton/>}<AccountSettingsButton/>
                 <button className="btn secondary sign-btn" onClick={signOut}>
                   <LogOut size={16} /> Sign out
                 </button>

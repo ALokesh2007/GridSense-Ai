@@ -1,3 +1,4 @@
+import { DatabaseExplorerButton } from './DatabaseExplorer'
 import AccountSettings, { AccountSettingsButton } from './AccountSettings'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -433,7 +434,7 @@ export default function App() {
   const showAdminTools = session?.role === 'admin' && (!requestedRole || adminDashboard)
   const showSignIn = (deskOnly || requestedRole) && !workspaceLoading && (!session || !roleAllowed)
   return <>
-    {session && !deskOnly && <div className="mx-auto flex max-w-[1600px] items-center justify-end gap-3 px-4 pt-3 text-sm"><span>{session.role} account</span><AccountSettingsButton/></div>}
+    {session && !deskOnly && <div className="mx-auto flex max-w-[1600px] items-center justify-end gap-3 px-4 pt-3 text-sm"><span>{session.role} account</span>{session.role==='admin'&&<DatabaseExplorerButton/>}<AccountSettingsButton/></div>}
     {workspaceError && <div role="alert" className="fixed left-4 right-4 top-3 z-[100] mx-auto max-w-xl rounded-xl bg-[#fff0df] p-4 text-sm font-bold text-[#70440f] shadow-xl">
       {workspaceError}<button type="button" className="ml-3 underline" onClick={()=>setWorkspaceError('')}>Dismiss</button>
     </div>}
