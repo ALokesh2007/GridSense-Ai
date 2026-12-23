@@ -16,7 +16,7 @@ def test_all_schema_files_can_initialize_sqlite():
             table_count += connection.execute(
                 "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'"
             ).fetchone()[0]
-    assert table_count == 26
+    assert table_count == 27
 
 
 def test_session_schema_preserves_account_deletion_markers():

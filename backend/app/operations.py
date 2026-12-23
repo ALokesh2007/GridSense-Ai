@@ -80,6 +80,19 @@ class AuthService:
         self.failed_attempts: dict[tuple[str, str], list[datetime]] = {}
         self._session_db = self._open_session_db()
         if self._session_db:
+            for username, user_id, display_name, email, password_hash in self._session_db.execute(
+                'SELECT username,user_id,display_name,email,password_hash FROM registered_users'
+            ):
+                # Configured staff identities always take precedence over signup.
+                self.users.setdefault(username, {'id':user_id,'username':username,'role':'consumer',
+                    'display_name':display_name,'email':email,'password_hash':password_hash,'status':'active'})
+        if os.getenv('GRID_SENSE_DEMO_ACCOUNTS') == '1':
+            for role in sorted(ROLES):
+                name = 'demo-' + role
+                self.users.setdefault(name, {'id':'DEMO-'+role,'username':name,'role':role,
+                    'display_name':'Demo '+role.title(),'email':'','password_hash':_password_hash('grid-sense-demo'),
+                    'status':'active','demo':True})
+        if self._session_db:
             deleted = {row[0] for row in self._session_db.execute('SELECT username FROM deleted_accounts')}
             self.users = {name: user for name, user in self.users.items() if name not in deleted}
 
@@ -88,6 +101,27 @@ class AuthService:
             'SELECT 1 FROM deleted_accounts WHERE user_id=? OR username=?',
             (user['id'], user['username']),
         ).fetchone())
+
+    def register(self, username: str, password: str, display_name: str, email: str) -> dict:
+        if not self._session_db:
+            raise RuntimeError('Registration requires persistent account storage')
+        username = username.strip().lower()
+        with self._lock:
+            reserved = username in ROLES or username.startswith(('demo-', 'usr-', 'admin'))
+            deleted = self._session_db.execute('SELECT 1 FROM deleted_accounts WHERE username=?',(username,)).fetchone()
+            if reserved or username in self.users or deleted:
+                raise ValueError('Username is unavailable. Choose another one.')
+            user = {'id':'REG-'+secrets.token_hex(16),'username':username,'role':'consumer',
+                    'display_name':display_name.strip(),'email':email.strip(),
+                    'password_hash':_password_hash(password),'status':'active'}
+            try:
+                with self._session_db:
+                    self._session_db.execute('INSERT INTO registered_users VALUES (?,?,?,?,?,?)',
+                        (username,user['id'],user['display_name'],user['email'],user['password_hash'],now_iso()))
+            except sqlite3.IntegrityError:
+                raise ValueError('Username is unavailable. Choose another one.') from None
+            self.users[username] = user
+            return self.profile(user)
 
     def delete_account(self, user_id: str, password: str) -> bool:
         """Delete this login and revoke its sessions; retain operational evidence."""
@@ -99,6 +133,7 @@ class AuthService:
                 with self._session_db:
                     self._session_db.execute('INSERT INTO deleted_accounts VALUES (?, ?, ?)', (user_id, user['username'], now_iso()))
                     self._session_db.execute('DELETE FROM sessions WHERE user_id=?', (user_id,))
+                    self._session_db.execute('DELETE FROM registered_users WHERE user_id=?', (user_id,))
             self.sessions = {token: entry for token, entry in self.sessions.items() if entry[0] != user_id}
             del self.users[user['username']]
             return True

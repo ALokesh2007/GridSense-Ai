@@ -19,7 +19,7 @@ with sync_playwright() as playwright:
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(BASE + '/')
         page.get_by_role('navigation',name='GridSense workspace').get_by_role('link',name='Service desk').click()
-        gate = page.get_by_role('heading',name='Server sign-in required').locator('..')
+        gate = page.get_by_role('heading',name='Sign in to GridSense').locator('..')
         gate.get_by_label('Username', exact=True).fill(role)
         gate.get_by_label('Password', exact=True).fill('grid-sense-local')
         gate.get_by_role('button', name='Sign in', exact=True).click()

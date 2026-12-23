@@ -9,7 +9,7 @@ from browser_env import BASE, screenshot_path
 
 
 def sign_in(page, role):
-    panel = page.get_by_role('heading', name='Server sign-in required').locator('..')
+    panel = page.get_by_role('heading', name='Sign in to GridSense').locator('..')
     panel.get_by_label('Username', exact=True).fill(role)
     panel.get_by_label('Password', exact=True).fill('grid-sense-local')
     panel.get_by_role('button', name='Sign in', exact=True).click()
@@ -21,7 +21,7 @@ with sync_playwright() as playwright:
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(BASE + '/#admin')
-    expect(page.get_by_role('heading', name='Server sign-in required')).to_be_visible()
+    expect(page.get_by_role('heading', name='Sign in to GridSense')).to_be_visible()
     chat = page.get_by_role('region', name='AI load forecast')
     expect(chat).to_have_count(0)
     sign_in(page, 'admin')

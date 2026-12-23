@@ -172,6 +172,9 @@ class WorkspaceStore:
             module = item["module"]
             if module not in allowed:
                 continue
+            if role == 'consumer' and user['id'].startswith('REG-'):
+                # Signing up does not establish ownership of a seeded service.
+                continue
             record = json.loads(item["payload"])
             if not self._visible(module, record, role, task_refs):
                 continue

@@ -6,6 +6,9 @@ import hmac
 import logging
 import os
 import secrets
+import sqlite3
+from pathlib import Path
+from threading import RLock
 import uuid
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -53,6 +56,21 @@ class LoginRequest(BaseModel):
 class VerifyEmailRequest(BaseModel):
     challenge_id: str = Field(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")
     code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class RegisterRequest(BaseModel):
+    model_config = {'extra': 'forbid'}
+    username: str = Field(min_length=3, max_length=40, pattern=r'^[A-Za-z0-9][A-Za-z0-9_.-]+$')
+    display_name: str = Field(min_length=2, max_length=80)
+    email: str = Field(min_length=5, max_length=254, pattern=r'^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$')
+    password: str = Field(min_length=10, max_length=128)
+
+    @field_validator('display_name')
+    @classmethod
+    def meaningful_name(cls, value):
+        if len(value.strip()) < 2:
+            raise ValueError('Enter your name')
+        return value.strip()
 
 
 class AccountDeleteRequest(BaseModel):
@@ -209,9 +227,43 @@ def create_app() -> FastAPI:
         # staff, but never by an unauthenticated standalone caller when mounted.
         return authorized(request, "admin", "manager", "engineer")
 
+    from .database.inspector import DatabaseInspector, sqlite_path
+    photo_path = os.getenv('GRID_SENSE_PHOTOS_DB') or (str(Path(operations.db_path).with_name('complaint-photos.sqlite')) if operations.db_path else None)
+    inspector = DatabaseInspector({
+        'operations': (operations._db, operations.db_path, operations._lock),
+        'workspace': (workspace._db, workspace.path, workspace._lock),
+        'workflow': (workflow.db, workflow.path, workflow.lock),
+        'rag': (store.db, sqlite_path(store.db), workflow.source_lock),
+        'sessions': (auth._session_db, sqlite_path(auth._session_db), auth._lock),
+        'photos': (None, photo_path, RLock()),
+        'workbook': (None, workbook_data.path, workbook_data.lock),
+    })
+
+    @app.get('/api/admin/storage')
+    def storage_catalog(request: Request):
+        authorized(request, 'admin')
+        return inspector.catalog()
+
+    @app.get('/api/admin/storage/{database}/{table}')
+    def storage_sample(database: str, table: str, request: Request, offset: int = 0, limit: int = 20):
+        authorized(request, 'admin')
+        try:
+            return inspector.sample(database, table, offset, limit)
+        except KeyError as exc:
+            raise HTTPException(404, 'Unknown database or table') from exc
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except (sqlite3.Error, OSError):
+            raise HTTPException(503, 'Database is unavailable for inspection') from None
+
     from .service_desk import create_router as create_service_desk_router
     app.include_router(create_service_desk_router(authorized, operations, workspace, engine, workbook_data, auth, audit))
     app.state.workbook_data = workbook_data
+
+    from .investigation_actions import create_router as create_investigation_router
+    app.include_router(create_investigation_router(authorized, engine, operations, data_service, workflow))
 
     @app.get('/api/datasets/workbook')
     def workbook_report(request: Request):
@@ -259,6 +311,31 @@ def create_app() -> FastAPI:
         profile["csrf_required"] = True
         return profile
 
+    @app.get('/api/auth/options')
+    def auth_options():
+        demos = [user for user in auth.users.values() if user.get('demo') and not auth._is_deleted(user)]
+        return {'registration_enabled': os.getenv('GRID_SENSE_ALLOW_REGISTRATION','1') == '1' and auth._session_db is not None,
+                'registration_role':'consumer','email_verification':email_verification.enabled,
+                'demo_accounts':[{'username':user['username'],'role':user['role']} for user in demos],
+                'demo_password':'grid-sense-demo' if demos else None,
+                'note':'Demo credentials belong only to the explicitly enabled local sample accounts.'}
+
+    @app.post('/api/auth/register', status_code=201)
+    def register(payload: RegisterRequest, request: Request):
+        if os.getenv('GRID_SENSE_ALLOW_REGISTRATION','1') != '1' or auth._session_db is None:
+            raise HTTPException(403, 'Account registration is unavailable on this server')
+        client_key = request.client.host if request.client else 'unknown'
+        if auth.rate_limited('registration', client_key):
+            raise HTTPException(429, 'Too many account requests. Try again in one minute.')
+        auth.record_failure('registration', client_key)
+        try:
+            profile = auth.register(payload.username, payload.password, payload.display_name, payload.email)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        audit(profile, 'auth.account.registered', 'success', profile['id'])
+        return {'account':profile,'message':'Account created. Sign in to continue.',
+                'email_verification_required':email_verification.enabled}
+
     @app.post("/api/auth/login")
     def login(payload: LoginRequest, response: Response, http_request: Request):
         client_key = http_request.client.host if http_request.client else "unknown"
@@ -269,7 +346,7 @@ def create_app() -> FastAPI:
             auth.record_failure(payload.username, client_key)
             raise HTTPException(status_code=401, detail="Invalid credentials")
         auth.record_success(payload.username, client_key)
-        if email_verification.enabled:
+        if email_verification.enabled and not user.get('demo'):
             challenge = email_verification.start(user['username'], user['email'])
             return JSONResponse(challenge, status_code=202)
         return complete_sign_in(user, response)

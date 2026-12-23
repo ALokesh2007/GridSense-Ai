@@ -1,3 +1,7 @@
+import { DatabaseExplorerButton } from './DatabaseExplorer'
+import InvestigationHome from './InvestigationHome'
+import ConnectedCase from './ConnectedCase'
+import AuthGate from './AuthGate'
 import AccountSettings, { AccountSettingsButton } from './AccountSettings'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -5,7 +9,6 @@ import PowerSector from './PowerSector'
 import PowerNetwork from './PowerNetwork'
 import PowerAnalytics from './PowerAnalytics'
 import EnergyFlows from './EnergyFlows'
-import ConnectedCase from './ConnectedCase'
 import AdminForecastChat, { type ForecastDataset } from './AdminForecastChat'
 import EmailCodeForm, { type EmailChallenge } from './EmailCodeForm'
 import ServiceDesk from './ServiceDesk'
@@ -253,6 +256,12 @@ function DetailDialog({ panel, close, open, readAlerts, session }: { panel: Pane
 }
 
 export default function App() {
+  const [route,setRoute]=useState(window.location.hash)
+  useEffect(()=>{const sync=()=>setRoute(window.location.hash);window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync)},[])
+  return <AuthGate route={route}>{route==='#investigate'?<InvestigationHome/>:<WorkspaceApp/>}</AuthGate>
+}
+
+function WorkspaceApp() {
   const [adminDashboard, setAdminDashboard] = useState(() => [adminHash, forecastHash].includes(window.location.hash))
   const [manager, setManager] = useState(() => window.location.hash === managerHash)
   const [engineer, setEngineer] = useState(() => window.location.hash === engineerHash)
@@ -315,14 +324,15 @@ export default function App() {
   useEffect(() => {
     void refreshWorkspace()
     window.addEventListener('gridsense-session-changed', refreshWorkspace)
-    return () => window.removeEventListener('gridsense-session-changed', refreshWorkspace)
+    window.addEventListener('gridsense-session-expired', refreshWorkspace)
+    return () => {window.removeEventListener('gridsense-session-changed', refreshWorkspace);window.removeEventListener('gridsense-session-expired', refreshWorkspace)}
   }, [])
   const enterManager = () => { setProfileOpen(false); setPanel(null); setManager(true); window.location.hash = managerHash }
   const enterEngineer = () => { setProfileOpen(false); setPanel(null); setEngineer(true); window.location.hash = engineerHash }
   const enterSupport = () => { setProfileOpen(false); setPanel(null); setSupport(true); window.location.hash = supportHash }
   const enterField = () => { setProfileOpen(false); setPanel(null); setField(true); window.location.hash = fieldHash }
   const leaveManager = () => {
-    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    window.location.hash = '#overview'
     setAdminDashboard(false)
     setManager(false)
     setEngineer(false)
@@ -433,7 +443,7 @@ export default function App() {
   const showAdminTools = session?.role === 'admin' && (!requestedRole || adminDashboard)
   const showSignIn = (deskOnly || requestedRole) && !workspaceLoading && (!session || !roleAllowed)
   return <>
-    {session && !deskOnly && <div className="mx-auto flex max-w-[1600px] items-center justify-end gap-3 px-4 pt-3 text-sm"><span>{session.role} account</span><AccountSettingsButton/></div>}
+    {session && !deskOnly && <div className="mx-auto flex max-w-[1600px] items-center justify-end gap-3 px-4 pt-3 text-sm"><span>{session.role} account</span>{session.role==='admin'&&<DatabaseExplorerButton/>}<AccountSettingsButton/></div>}
     {workspaceError && <div role="alert" className="fixed left-4 right-4 top-3 z-[100] mx-auto max-w-xl rounded-xl bg-[#fff0df] p-4 text-sm font-bold text-[#70440f] shadow-xl">
       {workspaceError}<button type="button" className="ml-3 underline" onClick={()=>setWorkspaceError('')}>Dismiss</button>
     </div>}

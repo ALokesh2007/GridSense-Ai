@@ -1,3 +1,6 @@
+import { CaseActionPicker } from './CaseActions'
+import AiFlow from './AiFlow'
+import { placeName } from './placeNames'
 import LiveCaseFlow from './LiveCaseFlow'
 import EmailCodeForm, { type EmailChallenge } from './EmailCodeForm'
 import WeatherForecast, { type WeatherPrediction } from './WeatherForecast'
@@ -56,7 +59,6 @@ export default function ConnectedCase() {
   const [result, setResult] = useState<ChatResponse | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [problem, setProblem] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -66,7 +68,8 @@ export default function ConnectedCase() {
       void jsonRequest<Session>('/api/auth/me').then(setSession).catch(() => setSession(null))
     }
     window.addEventListener('gridsense-session-changed', refresh)
-    return () => { controller.abort(); window.removeEventListener('gridsense-session-changed', refresh) }
+    window.addEventListener('gridsense-session-expired', refresh)
+    return () => { controller.abort(); window.removeEventListener('gridsense-session-changed', refresh); window.removeEventListener('gridsense-session-expired', refresh) }
   }, [])
 
   async function login(event: FormEvent<HTMLFormElement>) {
@@ -121,25 +124,22 @@ export default function ConnectedCase() {
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div><span className="rounded-full bg-[#dcebed] px-3 py-1 text-xs font-extrabold uppercase tracking-widest text-[#315665]">Authenticated case workflow</span>
         <h2 className="mt-4 font-display text-[clamp(2rem,4vw,3.4rem)] leading-none tracking-[-.055em]">F-12 evidence desk</h2>
-        <p className="mt-3 max-w-[700px] text-sm text-muted">Central RAG routes each request to A1 Demand and Network Risk, A2 Consumer and Field, or both when the problem spans both domains.</p>
+        <p className="mt-3 max-w-[700px] text-sm text-muted">Check the selected asset or complaint using shared sources, a load and risk agent, and a complaint and field agent.</p>
       </div>
       <a href="#service-desk" className="inline-flex min-h-11 items-center rounded-full bg-sector-charcoal px-5 text-sm font-extrabold text-white">Open the service desk</a>
     </div>
-    {checking ? <p role="status" className="mt-6 text-sm text-muted">Checking server session…</p> : !session ? emailChallenge ? <EmailCodeForm challenge={emailChallenge} verify={verifyEmail}
+    {checking ? <p role="status" className="mt-6 text-sm text-muted">Checking sign-in…</p> : !session ? emailChallenge ? <EmailCodeForm challenge={emailChallenge} verify={verifyEmail}
       restart={() => setEmailChallenge(null)} className="mt-6 grid max-w-md gap-3 rounded-2xl bg-sector-ivory p-4"
       buttonClass="min-h-11 rounded-full bg-sector-charcoal px-5 text-sm font-extrabold text-white disabled:opacity-50"/> :
       <form onSubmit={login} className="mt-6 flex flex-wrap items-end gap-3 rounded-2xl bg-sector-ivory p-4">
-      <label className="grid gap-1 text-sm font-bold">Demo username<input className="min-h-11 rounded-xl border border-sector-charcoal/20 bg-white px-3" value={username} onChange={event => setUsername(event.target.value)} autoComplete="username" required /></label>
+      <label className="grid gap-1 text-sm font-bold">Username<input className="min-h-11 rounded-xl border border-sector-charcoal/20 bg-white px-3" value={username} onChange={event => setUsername(event.target.value)} autoComplete="username" required /></label>
       <label className="grid gap-1 text-sm font-bold">Password<input className="min-h-11 rounded-xl border border-sector-charcoal/20 bg-white px-3" type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required /></label>
       <button type="submit" disabled={busy} className="min-h-11 rounded-full bg-sector-charcoal px-5 text-sm font-extrabold text-white disabled:opacity-50">{busy ? 'Signing in…' : 'Sign in to load case'}</button>
-      <p className="w-full text-xs text-muted">Use an existing local demo account. Only the backend decides permissions; this visual prototype cannot grant access.</p>
+      <p className="w-full text-xs text-muted">Use an existing local demo account. Your account role controls access to records and actions.</p>
     </form> : <div className="mt-6 flex flex-wrap items-center gap-3"><span className="rounded-full bg-[#e4efe5] px-3 py-2 text-xs font-extrabold">Session: {session.role}</span>{combinedAccess && <button type="button" disabled={busy} onClick={() => void loadCase()} className="min-h-11 rounded-full bg-sector-charcoal px-5 text-sm font-extrabold text-white disabled:opacity-50">{busy ? 'Loading evidence…' : 'Run combined F-12 case'}</button>}</div>}
-    {session && ['admin','manager','engineer','support'].includes(session.role) && <form className="mt-4 grid gap-2 rounded-xl bg-sector-ivory p-4" onSubmit={event => {event.preventDefault(); if (problem.trim()) void loadCase(problem.trim())}}>
-      <label className="grid gap-1 font-bold">Electricity problem<textarea value={problem} onChange={event => setProblem(event.target.value)} required maxLength={2000} rows={2} className="rounded-lg border border-sector-charcoal/20 bg-white p-3 text-sm" placeholder="Predict F-12 demand and weather for the next 24 hours"/></label>
-      <button className="w-fit rounded-full bg-sector-charcoal px-4 py-2 text-sm font-bold text-white disabled:opacity-50" disabled={busy || !problem.trim()}>Investigate</button>
-    </form>}
+    {session && ['admin','manager','engineer','support'].includes(session.role) && <div className="mt-5 rounded-2xl bg-sector-ivory p-4"><CaseActionPicker/></div>}
     {error && <p role="alert" className="mt-4 rounded-xl bg-[#fff0df] p-3 text-sm font-bold text-[#70440f]">{error}</p>}
-    {result && <div role="status" className="mt-4 space-y-2 rounded-xl bg-sector-ivory p-4 text-sm">
+    {session && result && <div role="status" className="mt-4 space-y-2 rounded-xl bg-sector-ivory p-4 text-sm">
       <p className="font-extrabold">{result.classification.replaceAll('_',' ')} · {result.route.map(agent => agent === 'demand_network' ? 'A1 Demand and Network Risk' : agent === 'consumer_field' ? 'A2 Consumer and Field' : 'Knowledge base').join(' + ')}</p>
       {result.embedding && <p>RAG embeddings <strong>{result.embedding.model}</strong> · {result.embedding.dimensions} dimensions</p>}
       {!current && <p>{result.answer}</p>}
@@ -152,20 +152,21 @@ export default function ConnectedCase() {
         {result.evidence.map((source, i) => <li key={`${source.source_id}-${i}`}>{source.title} · {source.source_id} · {source.page_or_row ?? source.effective_date}</li>)}
       </ul></details>
     </div>}
-    <WeatherForecast prediction={result?.weather_forecast}/>
-    {current && <div className="mt-6 grid gap-3 lg:grid-cols-3">
+    <WeatherForecast prediction={session?result?.weather_forecast:null}/>
+    {session && result && <AiFlow result={result}/>}
+    {session && current && <div className="mt-6 grid gap-3 lg:grid-cols-3">
       <article className="rounded-2xl bg-[#27313b] p-5 text-white"><span className="text-xs font-extrabold uppercase tracking-widest text-[#b9dceb]">Demand & network</span><p className="mt-3 font-display text-5xl text-white">{current.network.predicted_24h_peak_pct ?? '—'}%</p><p className="mt-1 text-sm text-white/80">24h predicted peak · typical {current.network.typical_peak_pct ?? '—'}% · {current.network.risk} risk</p></article>
       <article className="rounded-2xl bg-[#e1eef0] p-5">
         <span className="text-xs font-extrabold uppercase tracking-widest">Consumer & field</span>
         <p className="mt-3 font-display text-5xl">{current.complaints.report_count}</p>
-        <p className="mt-1 text-sm">Mapped reports · {current.complaints.groups.map(group => `${group.location}/${group.asset_id}: ${group.reports}`).join(' · ')}</p>
+        <p className="mt-1 text-sm">Mapped reports · {current.complaints.groups.map(group => `${placeName(group.location)}/${group.asset_id}: ${group.reports}`).join(' · ')}</p>
         <p className="mt-2 text-xs font-bold">Other feeder kept separate: {current.complaints.separate_other_feeder_refs.slice(0, 5).join(', ') || 'none'}</p>
         {current.complaints.separate_other_feeder_refs.length > 5 && <details className="mt-2 text-xs">
           <summary className="cursor-pointer font-bold">View all {current.complaints.separate_other_feeder_refs.length} separate reports</summary>
           <p className="mt-1 max-h-32 overflow-auto break-words">{current.complaints.separate_other_feeder_refs.join(', ')}</p>
         </details>}
       </article>
-      <article className="rounded-2xl bg-[#fff0c7] p-5"><span className="text-xs font-extrabold uppercase tracking-widest">Result validation</span><p className="mt-3 font-display text-3xl">{current.staff_review_required ? 'Staff review' : 'Verify evidence'}</p><p className="mt-2 text-sm">{current.field.evidence_id} inspected {current.field.inspected_asset_id}; {current.field.asset_conflict ? 'asset mapping conflicts' : 'mapping needs review'}. Maintenance gaps: {current.maintenance.coverage_gaps.join(', ') || 'none identified'}.</p></article>
+      <article className="rounded-2xl bg-[#fff0c7] p-5"><span className="text-xs font-extrabold uppercase tracking-widest">Result validation</span><p className="mt-3 font-display text-3xl">{current.staff_review_required ? 'Staff review' : 'Verify evidence'}</p><p className="mt-2 text-sm">{current.field.evidence_id} inspected {current.field.inspected_asset_id}; {current.field.asset_conflict ? 'asset mapping conflicts' : 'mapping needs review'}. Maintenance gaps: {placeName(current.maintenance.coverage_gaps.join(', ')) || 'none identified'}.</p></article>
       <div className="rounded-2xl bg-sector-ivory p-5 lg:col-span-2"><h3 className="font-display text-xl">Evidence and handoffs</h3><p className="mt-2 text-sm">{result?.handoff_trace.map(step => `${step.from.replaceAll('_', ' ')} → ${step.to.replaceAll('_', ' ')}`).join(' · ')}</p><ul className="mt-3 grid gap-1 text-xs sm:grid-cols-2">{result?.evidence.filter(source => ['mapping','operating-limit','escalation','outage-procedure','communication'].includes(source.kind)).map(source => <li key={source.source_id} className="rounded-lg bg-white p-2">{source.source_id} · v{source.version} · {source.effective_date} · {source.page_or_row || 'page unknown'}</li>)}</ul></div>
       <div className="rounded-2xl bg-sector-ivory p-5"><h3 className="font-display text-xl">Draft next step</h3><p className="mt-2 text-sm">{current.recommended_actions[0]?.draft || 'Staff review required.'}</p><p className="mt-3 text-xs font-bold">No equipment operation, crew dispatch or public message. Consumer text remains a draft.</p></div>
     </div>}
