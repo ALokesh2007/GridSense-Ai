@@ -1,5 +1,6 @@
 import type { InvestigationResult as Result } from './investigationTypes'
 import { placeName } from './placeNames'
+import AiFlow from './AiFlow'
 
 export const personName=(key:string)=>({central_rag:'Evidence search',demand_network:'Load and risk agent',consumer_field:'Complaint and field agent',workflow:'Case coordinator',controlled_backend:'Data service',staff_review:'Staff review',frontend:'Case screen',dashboard:'Case screen',all_agents:'Both agents'}[key]||key.replaceAll('_',' '))
 export const statusName=(key:string)=>({review_required:'Needs staff review',ready:'Ready to review',running:'Checking evidence',queued:'Waiting to start',reviewed:'Review recorded',failed:'Check failed',request_evidence:'More evidence requested',accept_recommendation:'Recommendation reviewed',reject_recommendation:'Recommendation rejected',unverified:'Not verified',authorized_confirmed:'Staff confirmation recorded'}[key]||key.replaceAll('_',' '))
@@ -20,6 +21,8 @@ export default function InvestigationResult({result}:{result:Result}) {
   const summary=result.agent_results?.find(a=>a.agent==='consumer_field')?.handoff?.summary
   const groups=brief?.complaints.groups||summary?.groups||[]
   return <div className="iv-results" aria-label="Investigation findings">
+    <AiFlow result={result}/>
+    {result.provider_explanation&&<section className="iv-card" aria-label="Language explanation"><span className="iv-badge">{result.provider_explanation.provider} · draft wording</span><p>{result.provider_explanation.text}</p><p className="iv-muted">Based on selected findings. Check the cited evidence before use.</p></section>}
     <div className="iv-result-heading"><div><span className="iv-eyebrow">Checked findings</span><h2>{brief?'What the evidence shows':'Action results'}</h2></div><span className="iv-badge iv-warning">{result.staff_review_required?'Staff review needed':'Check before acting'}</span></div>
     <p className="iv-muted">{result.route.map(personName).join(' + ')} · {result.context?new Date(result.context.checked_at).toLocaleString():'Saved case findings'}</p>
     {brief&&<p className="iv-muted">Typical peak: {brief.network.typical_peak_pct??'Unknown'}% of capacity. Forecast uncertainty: {brief.network.uncertainty_points==null?'Not supplied':`±${brief.network.uncertainty_points} percentage points`}. This is a prediction, not a verified supply state.</p>}

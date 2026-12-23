@@ -9,7 +9,9 @@ with sync_playwright() as playwright:
     delayed=[]
     def api(route):
         path=route.request.url.split('/api/',1)[1]
-        if path=='auth/me':
+        if path=='auth/options':
+            route.fulfill(json={'registration_enabled':True,'email_verification':True,'demo_accounts':[],'demo_password':None})
+        elif path=='auth/me':
             if state['hold_next']:
                 state['hold_next']=False
                 delayed.append(route)

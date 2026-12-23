@@ -44,7 +44,7 @@ export default function ConsumerPortal({workspace,update,exit}:{workspace:Entry[
   const go:Go=next=>{setPage(next);setDialog(null);setFeedback('')}
   const register=(value='')=>{go('complaints');setTopic(value);setSelectedCase('')}
   const mark=(id:string)=>setRead(prev=>prev.includes(id)?prev:[...prev,id])
-  if(!connection)return <main className="p-6"><h1 className={title}>Consumer Portal</h1><p className={note}>No sample connection is available.</p><button className={button} onClick={exit}>Exit preview</button></main>
+  if(!connection)return <main className="p-6"><h1 className={title}>Consumer Portal</h1><p className={note}>Your account is ready. Staff needs to verify and link your electricity connection. You can still report an issue and track your own complaints.</p><a href="#service-desk" className={`${action} mt-4`}>Report or track a complaint</a><button className={button} onClick={exit}>Exit preview</button></main>
   const bills=billsFor(connection), latest=bills[0]
   const complaints=ownComplaints(workspace[3],connection)
   const windows=publishedWindows(workspace[10],connection)

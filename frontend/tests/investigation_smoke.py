@@ -12,7 +12,6 @@ with sync_playwright() as playwright:
     errors=[]
     page.on('pageerror',lambda error:errors.append(str(error)))
     page.goto(BASE+'/#investigate')
-    expect(page.get_by_role('heading',name='Investigate a supply problem.')).to_be_visible()
     expect(page.get_by_role('heading',name='Sign in to GridSense')).to_be_visible()
     expect(page.get_by_role('button',name='Open investigation',exact=True)).to_have_count(0)
     expect(page.get_by_text('Total Generation',exact=True)).to_have_count(0)

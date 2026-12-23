@@ -1,4 +1,5 @@
 import { CaseActionPicker } from './CaseActions'
+import AiFlow from './AiFlow'
 import { placeName } from './placeNames'
 import LiveCaseFlow from './LiveCaseFlow'
 import EmailCodeForm, { type EmailChallenge } from './EmailCodeForm'
@@ -152,6 +153,7 @@ export default function ConnectedCase() {
       </ul></details>
     </div>}
     <WeatherForecast prediction={session?result?.weather_forecast:null}/>
+    {session && result && <AiFlow result={result}/>}
     {session && current && <div className="mt-6 grid gap-3 lg:grid-cols-3">
       <article className="rounded-2xl bg-[#27313b] p-5 text-white"><span className="text-xs font-extrabold uppercase tracking-widest text-[#b9dceb]">Demand & network</span><p className="mt-3 font-display text-5xl text-white">{current.network.predicted_24h_peak_pct ?? '—'}%</p><p className="mt-1 text-sm text-white/80">24h predicted peak · typical {current.network.typical_peak_pct ?? '—'}% · {current.network.risk} risk</p></article>
       <article className="rounded-2xl bg-[#e1eef0] p-5">

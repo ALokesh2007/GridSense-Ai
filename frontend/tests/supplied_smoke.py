@@ -12,7 +12,7 @@ with sync_playwright() as playwright:
     home.on('pageerror', lambda error: errors.append(str(error)))
     home.goto(BASE + '/')
     expect(home.get_by_role('navigation', name='GridSense workspace').get_by_role('link', name='Service desk')).to_be_visible()
-    expect(home.get_by_role('heading', name='F-12 evidence desk')).to_be_visible()
+    expect(home.get_by_role('heading', name='Sign in to GridSense')).to_be_visible()
     print('previous dashboard and evidence desk visible; operational records require authentication')
 
     for suffix, username in ROLES:
@@ -20,7 +20,7 @@ with sync_playwright() as playwright:
         page = context.new_page()
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(BASE + '/' + suffix)
-        gate = page.get_by_role('heading', name='Server sign-in required')
+        gate = page.get_by_role('heading', name='Sign in to GridSense')
         expect(gate).to_be_visible(timeout=30000)
         gate_panel = gate.locator('..')
         gate_panel.get_by_label('Username').fill(username)

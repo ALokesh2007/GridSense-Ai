@@ -1,6 +1,7 @@
 import { DatabaseExplorerButton } from './DatabaseExplorer'
 import InvestigationHome from './InvestigationHome'
 import ConnectedCase from './ConnectedCase'
+import AuthGate from './AuthGate'
 import AccountSettings, { AccountSettingsButton } from './AccountSettings'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -257,7 +258,7 @@ function DetailDialog({ panel, close, open, readAlerts, session }: { panel: Pane
 export default function App() {
   const [route,setRoute]=useState(window.location.hash)
   useEffect(()=>{const sync=()=>setRoute(window.location.hash);window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync)},[])
-  return route==='#investigate'?<InvestigationHome/>:<WorkspaceApp/>
+  return <AuthGate route={route}>{route==='#investigate'?<InvestigationHome/>:<WorkspaceApp/>}</AuthGate>
 }
 
 function WorkspaceApp() {

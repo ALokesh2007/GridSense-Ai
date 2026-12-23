@@ -15,6 +15,7 @@ export type Brief = {
 export type InvestigationResult = {
   answer:string;route:string[];evidence:Source[];conflicts:string[];staff_review_required:boolean
   mode:string;retrieval_method?:string;embedding?:{model:string;dimensions:number}|null
+  provider_explanation?:{provider:string;text:string}|null;provider_error?:string|null
   case_brief?:Brief|null;weather_forecast?:WeatherPrediction|null
   agent_results?:{agent:string;calculations:Record<string,unknown>[];predictions:Record<string,unknown>[];recommendations:string[];handoff?:{forecast_horizons?:{horizon:string;peak_load:number;unit:string;risk:string;utilization_pct:number;peak_at:string}[];summary?:{report_count:number;groups:{location:string;asset_id:string;reports:number}[]}}}[]
   handoff_trace?:{from:string;to:string}[]

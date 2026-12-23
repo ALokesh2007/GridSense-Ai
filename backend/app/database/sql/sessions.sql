@@ -8,3 +8,11 @@ CREATE TABLE IF NOT EXISTS deleted_accounts (
     username TEXT NOT NULL UNIQUE,
     deleted_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS registered_users (
+    username TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);

@@ -9,7 +9,7 @@ from ..safety import mask_pii
 # Only these fixed projections can be read. Callers never supply SQL or paths.
 TABLES = {
  'operations': {'operations_state':'id, updated_at, length(payload) AS json_characters'},
- 'sessions': {'sessions':None, 'deleted_accounts':None},
+ 'sessions': {'sessions':None, 'deleted_accounts':None, 'registered_users':None},
  'workspace': {'workspace_records':'module,record_id,version,updated_at', 'workspace_audit':'id,at,actor_role,module,record_id,action,version'},
  'workflow': {'live_cases':'id,asset_id,generation,status,created_at,updated_at,review_decision', 'case_runs':'id,case_id,generation,status,started_at,finished_at', 'case_events':'sequence,case_id,run_id,at,kind,sender,recipient'},
  'rag': {'rag_chunks':'source_id,title,version,effective_date,page_or_row,kind,status,trusted'},

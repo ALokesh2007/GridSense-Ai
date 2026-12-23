@@ -11,12 +11,14 @@ with sync_playwright() as playwright:
     page=context.new_page()
     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
     page.goto(BASE+'/')
+    expect(page.get_by_role('heading',name='Sign in to GridSense')).to_be_visible()
+    form=page.get_by_role('form',name='Sign in to GridSense')
+    form.get_by_label('Username',exact=True).fill('manager')
+    form.get_by_label('Password',exact=True).fill('grid-sense-local')
+    form.get_by_role('button',name='Sign in',exact=True).click()
     expect(page.get_by_role('button',name='Kinetiq overview',exact=True)).to_be_visible()
     expect(page.get_by_text('Total Generation',exact=True)).to_be_visible()
     case=page.locator('#live-case')
-    case.get_by_label('Username',exact=True).fill('manager')
-    case.get_by_label('Password',exact=True).fill('grid-sense-local')
-    case.get_by_role('button',name='Sign in to load case').click()
     case.get_by_role('button',name='Run combined F-12 case').click()
     expect(case.get_by_text('108%',exact=True)).to_be_visible()
     for source in ['OPS-001','LIMIT-001','ESC-001','OUT-001','COMMS-001']:
@@ -62,7 +64,7 @@ with sync_playwright() as playwright:
     page.screenshot(path=screenshot_path('classic-final-desktop.png'))
     logout=page.request.post(BASE+'/api/auth/logout',headers={'X-CSRF-Token':csrf})
     assert logout.status==204
-    expect(case.get_by_role('button',name='Sign in to load case')).to_be_visible(timeout=15000)
+    expect(page.get_by_role('heading',name='Sign in to GridSense')).to_be_visible(timeout=15000)
     expect(case.get_by_label('Investigation findings')).to_have_count(0)
 
     admin_context=browser.new_context(viewport={'width':1440,'height':1000})

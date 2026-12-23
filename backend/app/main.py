@@ -58,6 +58,21 @@ class VerifyEmailRequest(BaseModel):
     code: str = Field(pattern=r"^[0-9]{6}$")
 
 
+class RegisterRequest(BaseModel):
+    model_config = {'extra': 'forbid'}
+    username: str = Field(min_length=3, max_length=40, pattern=r'^[A-Za-z0-9][A-Za-z0-9_.-]+$')
+    display_name: str = Field(min_length=2, max_length=80)
+    email: str = Field(min_length=5, max_length=254, pattern=r'^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$')
+    password: str = Field(min_length=10, max_length=128)
+
+    @field_validator('display_name')
+    @classmethod
+    def meaningful_name(cls, value):
+        if len(value.strip()) < 2:
+            raise ValueError('Enter your name')
+        return value.strip()
+
+
 class AccountDeleteRequest(BaseModel):
     model_config = {'extra': 'forbid'}
     password: str = Field(min_length=8, max_length=256)
@@ -296,6 +311,31 @@ def create_app() -> FastAPI:
         profile["csrf_required"] = True
         return profile
 
+    @app.get('/api/auth/options')
+    def auth_options():
+        demos = [user for user in auth.users.values() if user.get('demo') and not auth._is_deleted(user)]
+        return {'registration_enabled': os.getenv('GRID_SENSE_ALLOW_REGISTRATION','1') == '1' and auth._session_db is not None,
+                'registration_role':'consumer','email_verification':email_verification.enabled,
+                'demo_accounts':[{'username':user['username'],'role':user['role']} for user in demos],
+                'demo_password':'grid-sense-demo' if demos else None,
+                'note':'Demo credentials belong only to the explicitly enabled local sample accounts.'}
+
+    @app.post('/api/auth/register', status_code=201)
+    def register(payload: RegisterRequest, request: Request):
+        if os.getenv('GRID_SENSE_ALLOW_REGISTRATION','1') != '1' or auth._session_db is None:
+            raise HTTPException(403, 'Account registration is unavailable on this server')
+        client_key = request.client.host if request.client else 'unknown'
+        if auth.rate_limited('registration', client_key):
+            raise HTTPException(429, 'Too many account requests. Try again in one minute.')
+        auth.record_failure('registration', client_key)
+        try:
+            profile = auth.register(payload.username, payload.password, payload.display_name, payload.email)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        audit(profile, 'auth.account.registered', 'success', profile['id'])
+        return {'account':profile,'message':'Account created. Sign in to continue.',
+                'email_verification_required':email_verification.enabled}
+
     @app.post("/api/auth/login")
     def login(payload: LoginRequest, response: Response, http_request: Request):
         client_key = http_request.client.host if http_request.client else "unknown"
@@ -306,7 +346,7 @@ def create_app() -> FastAPI:
             auth.record_failure(payload.username, client_key)
             raise HTTPException(status_code=401, detail="Invalid credentials")
         auth.record_success(payload.username, client_key)
-        if email_verification.enabled:
+        if email_verification.enabled and not user.get('demo'):
             challenge = email_verification.start(user['username'], user['email'])
             return JSONResponse(challenge, status_code=202)
         return complete_sign_in(user, response)
