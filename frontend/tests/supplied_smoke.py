@@ -12,8 +12,8 @@ with sync_playwright() as playwright:
     home.on('pageerror', lambda error: errors.append(str(error)))
     home.goto(BASE + '/')
     expect(home.get_by_role('navigation', name='GridSense workspace').get_by_role('link', name='Service desk')).to_be_visible()
-    expect(home.get_by_role('heading', name='Sign in to GridSense')).to_be_visible()
-    print('case-first sign-in visible; operational records require authentication')
+    expect(home.get_by_role('heading', name='F-12 evidence desk')).to_be_visible()
+    print('previous dashboard and evidence desk visible; operational records require authentication')
 
     for suffix, username in ROLES:
         context = browser.new_context(viewport={'width': 1440, 'height': 900})

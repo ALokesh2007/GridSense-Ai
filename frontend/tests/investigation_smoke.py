@@ -11,7 +11,7 @@ with sync_playwright() as playwright:
     page=context.new_page()
     errors=[]
     page.on('pageerror',lambda error:errors.append(str(error)))
-    page.goto(BASE+'/')
+    page.goto(BASE+'/#investigate')
     expect(page.get_by_role('heading',name='Investigate a supply problem.')).to_be_visible()
     expect(page.get_by_role('heading',name='Sign in to GridSense')).to_be_visible()
     expect(page.get_by_role('button',name='Open investigation',exact=True)).to_have_count(0)
@@ -84,7 +84,7 @@ with sync_playwright() as playwright:
     for role,allowed,blocked in [('engineer','Check load risk','Find related complaints'),('support','Find related complaints','Check load risk')]:
         context=browser.new_context()
         page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
-        page.goto(BASE+'/')
+        page.goto(BASE+'/#investigate')
         page.get_by_label('Username',exact=True).fill(role)
         page.get_by_label('Password',exact=True).fill('grid-sense-local')
         page.get_by_role('button',name='Sign in',exact=True).click()

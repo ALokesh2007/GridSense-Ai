@@ -1,10 +1,24 @@
 # Connected investigation desk
 
+## Final interface choice
+
+The user chose to retain the previous Kinetiq dashboard. `/` and `/#live-case` now use that original layout, including the existing role dashboards and F-12 evidence desk. The admin Database explorer stays in the account bar. The original evidence desk now embeds real case-specific actions instead of its generic question form. Its existing live event and review panel is preserved. The separate investigation screen described below is available explicitly at `/#investigate`; it is no longer the default screen. Session expiry clears private findings and stops the old evidence desk's live stream. Location labels use Village 1/2/3 while canonical mappings remain unchanged.
+
+### Final demo-ready test run after restoring the previous interface
+
+- Backend and ML regression suite: **151 passed in 230.43 seconds**. Machine-readable results: `runtime/classic-final-tests.xml`.
+- Frontend: **37 unit tests passed**; TypeScript, ESLint and Vite build passed.
+- `frontend/tests/classic_demo_smoke.py`: **passed** on the original desktop dashboard with actual BGE-M3, local Qdrant and LangGraph, cloud generation disabled. Tested password sign-in, combined and individual agents, all five policy citations, selected-complaint Telugu draft, committed complaint/document updates through SSE, rejected obsolete approval, session revocation clearing findings, and admin Database explorer displaying the actual complaint, uploaded RAG source and persisted agent events. Screenshot: `runtime/classic-final-desktop.png`.
+- `frontend/tests/service_desk_smoke.py`: **passed again** after the original interface was restored: consumer complaint, engineer RAG recommendation, administrator approval for field follow-up, technician photo, protected evidence access, completion draft and approval, workbook forecasting and visible consumer progress. The script retains its existing layout assertion; no extra mobile review was added.
+- Browser data was isolated under `runtime/classic-final-qa-*`; normal demo accounts and databases were preserved. The normal website remains on port 5173 with a healthy, warmed backend on port 8002.
+
+For presenting, open the default dashboard, use **F-12 evidence desk** to sign in and run checks, and open the adjacent **Live agent data flow** panel to add evidence and watch agents update the saved case. Sign in as admin for **Database explorer**. All results use synthetic records; staff review is still required for operational decisions. Keep the warmed backend running: the separate final QA startup encountered a slow background model-hub DNS attempt before successfully warming the cached model. This run does not establish reliable cold-start latency on a disconnected machine.
+
 Branch `feature/connected-investigation`, starting commit `a79fb8d6d579f7a0d7a0ec987361af01aaab5a05`. This builds on the database explorer changes from PR #15. No new runtime dependency was added. The application remains a synthetic, single-host demonstration.
 
 ## Desktop demo
 
-1. Start the existing backend and frontend. Wait for local search warmup to finish. Open `http://127.0.0.1:5173/` (also `/#investigate`; old `/#live-case` links lead here).
+1. Start the existing backend and frontend. Wait for local search warmup to finish. For the optional separate investigation workspace, open `http://127.0.0.1:5173/#investigate`. The default `/` retains the previous dashboard, with the same real backend features in its evidence desk.
 2. Sign in with an existing manager/admin account. The server controls role access. If email verification is configured, enter the code using the existing email flow. There is no public registration or client-selected privilege.
 3. Choose F-12 and click **Open investigation**. The saved case is reused when available. Its status, evidence version, source dates, load outlook, location groups, conflicts and next steps appear together. The scripted stress scenario peaks at 108%; that target is not independent proof of model accuracy.
 4. Use **Check load risk**, **Find related complaints**, **Check operating rules** or **Check the whole case**. These call fixed backend actions, not client-written model prompts. Select a complaint before **Prepare a consumer update**; choose English or Telugu. The draft names that selected complaint and is never sent.

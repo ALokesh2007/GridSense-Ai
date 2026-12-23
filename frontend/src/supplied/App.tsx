@@ -1,5 +1,6 @@
 import { DatabaseExplorerButton } from './DatabaseExplorer'
 import InvestigationHome from './InvestigationHome'
+import ConnectedCase from './ConnectedCase'
 import AccountSettings, { AccountSettingsButton } from './AccountSettings'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -256,7 +257,7 @@ function DetailDialog({ panel, close, open, readAlerts, session }: { panel: Pane
 export default function App() {
   const [route,setRoute]=useState(window.location.hash)
   useEffect(()=>{const sync=()=>setRoute(window.location.hash);window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync)},[])
-  return !route||['#investigate','#live-case'].includes(route)?<InvestigationHome/>:<WorkspaceApp/>
+  return route==='#investigate'?<InvestigationHome/>:<WorkspaceApp/>
 }
 
 function WorkspaceApp() {
@@ -322,14 +323,15 @@ function WorkspaceApp() {
   useEffect(() => {
     void refreshWorkspace()
     window.addEventListener('gridsense-session-changed', refreshWorkspace)
-    return () => window.removeEventListener('gridsense-session-changed', refreshWorkspace)
+    window.addEventListener('gridsense-session-expired', refreshWorkspace)
+    return () => {window.removeEventListener('gridsense-session-changed', refreshWorkspace);window.removeEventListener('gridsense-session-expired', refreshWorkspace)}
   }, [])
   const enterManager = () => { setProfileOpen(false); setPanel(null); setManager(true); window.location.hash = managerHash }
   const enterEngineer = () => { setProfileOpen(false); setPanel(null); setEngineer(true); window.location.hash = engineerHash }
   const enterSupport = () => { setProfileOpen(false); setPanel(null); setSupport(true); window.location.hash = supportHash }
   const enterField = () => { setProfileOpen(false); setPanel(null); setField(true); window.location.hash = fieldHash }
   const leaveManager = () => {
-    window.location.hash = '#investigate'
+    window.location.hash = '#overview'
     setAdminDashboard(false)
     setManager(false)
     setEngineer(false)
@@ -568,6 +570,7 @@ function WorkspaceApp() {
       <span className="py-2 text-xs font-bold text-muted">North Ridge Energy Park <span aria-hidden="true">·</span> Sample plant telemetry</span>
       <a href="#power-sector" className="inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-sm font-extrabold text-[#36483f] hover:bg-[#e1e7db]">Explore the power sector <Icon name="chevron" size={15}/></a>
     </div>
+    <ConnectedCase/>
     <PowerSector/>
     <PowerNetwork/>
     <PowerAnalytics/>

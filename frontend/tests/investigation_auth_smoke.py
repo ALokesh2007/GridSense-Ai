@@ -25,7 +25,7 @@ with sync_playwright() as playwright:
             state['private_reads']+=1
             route.fulfill(json={'items':[]})
     page.route('**/api/**',api)
-    page.goto(BASE+'/')
+    page.goto(BASE+'/#investigate')
     page.get_by_label('Username',exact=True).fill('manager')
     page.get_by_label('Password',exact=True).fill('test-password')
     page.get_by_role('button',name='Sign in',exact=True).click()
