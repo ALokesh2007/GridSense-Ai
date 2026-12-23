@@ -6,6 +6,9 @@ import hmac
 import logging
 import os
 import secrets
+import sqlite3
+from pathlib import Path
+from threading import RLock
 import uuid
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -208,6 +211,37 @@ def create_app() -> FastAPI:
         # Synthetic ML is decision support.  It is readable by authenticated
         # staff, but never by an unauthenticated standalone caller when mounted.
         return authorized(request, "admin", "manager", "engineer")
+
+    from .database.inspector import DatabaseInspector, sqlite_path
+    photo_path = os.getenv('GRID_SENSE_PHOTOS_DB') or (str(Path(operations.db_path).with_name('complaint-photos.sqlite')) if operations.db_path else None)
+    inspector = DatabaseInspector({
+        'operations': (operations._db, operations.db_path, operations._lock),
+        'workspace': (workspace._db, workspace.path, workspace._lock),
+        'workflow': (workflow.db, workflow.path, workflow.lock),
+        'rag': (store.db, sqlite_path(store.db), workflow.source_lock),
+        'sessions': (auth._session_db, sqlite_path(auth._session_db), auth._lock),
+        'photos': (None, photo_path, RLock()),
+        'workbook': (None, workbook_data.path, workbook_data.lock),
+    })
+
+    @app.get('/api/admin/storage')
+    def storage_catalog(request: Request):
+        authorized(request, 'admin')
+        return inspector.catalog()
+
+    @app.get('/api/admin/storage/{database}/{table}')
+    def storage_sample(database: str, table: str, request: Request, offset: int = 0, limit: int = 20):
+        authorized(request, 'admin')
+        try:
+            return inspector.sample(database, table, offset, limit)
+        except KeyError as exc:
+            raise HTTPException(404, 'Unknown database or table') from exc
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except (sqlite3.Error, OSError):
+            raise HTTPException(503, 'Database is unavailable for inspection') from None
 
     from .service_desk import create_router as create_service_desk_router
     app.include_router(create_service_desk_router(authorized, operations, workspace, engine, workbook_data, auth, audit))

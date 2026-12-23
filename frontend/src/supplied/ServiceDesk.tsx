@@ -1,3 +1,4 @@
+import { DatabaseExplorerButton } from './DatabaseExplorer'
 import { AccountSettingsButton } from './AccountSettings'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import './service-desk.css'
@@ -55,7 +56,7 @@ export default function ServiceDesk({role}:{role:string}){
   async function predict(){if(!asset)return;await run(async()=>{setForecast(await call<Forecast>(`/api/datasets/workbook/forecast/${encodeURIComponent(asset)}`))})}
   const report=context?.workbook
   return <section className="service-desk" aria-label="Complaint journey and area intelligence">
-    <header className="sd-header"><AccountSettingsButton/><div><p className="sd-eyebrow">GridSense · Connected service desk</p><h2>{role==='consumer'?'Report a problem. Track every step.':'From complaint to reviewed completion.'}</h2><p>Customer intake → evidence review → admin follow-up → technician photo → admin draft and approval.</p></div><button disabled={busy} onClick={()=>void run(refresh)}>Refresh queue</button></header>
+    <header className="sd-header">{role==='admin'&&<DatabaseExplorerButton/>}<AccountSettingsButton/><div><p className="sd-eyebrow">GridSense · Connected service desk</p><h2>{role==='consumer'?'Report a problem. Track every step.':'From complaint to reviewed completion.'}</h2><p>Customer intake → evidence review → admin follow-up → technician photo → admin draft and approval.</p></div><button disabled={busy} onClick={()=>void run(refresh)}>Refresh queue</button></header>
     {error&&<p role="alert" className="sd-error">{error}</p>}{notice&&<p role="status" className="sd-notice">{notice}</p>}
     {staff&&<nav aria-label="Service desk pages" className="sd-inline">
       <button aria-pressed={view==='cases'} onClick={()=>setView('cases')}>Complaint cases</button>
